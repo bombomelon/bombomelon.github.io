@@ -1,0 +1,25 @@
+name: decode-icons
+on:
+  push:
+    paths:
+      - '0c353bd0071bafe17a5a/icons/*.b64'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: decode
+        run: |
+          cd 0c353bd0071bafe17a5a/icons
+          for f in *.b64; do base64 -d "$f" > "${f%.b64}"; done
+          rm -f *.b64
+      - name: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "icons"
+          git push
