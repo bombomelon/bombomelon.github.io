@@ -456,3 +456,56 @@ nav.dock button.on{
   padding:8px 16px;border-radius:999px;font-size:13px;z-index:50;
   box-shadow:0 8px 24px rgba(0,0,0,.45);
 }
+
+/* ========== v5: 단일 페이지 세로 스크롤 · OLED 다크 ========== */
+html,body{background:#0b0d10}
+:root{--card:#14161a;--card-inner:#1a1d22;--card-solid:#14161a;--line:rgba(255,255,255,.07);--line-dash:rgba(255,255,255,.09)}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 28px) env(safe-area-inset-left)}
+body.modal-open{overflow:hidden}
+#app{padding:10px 14px 0}
+.page{display:flex;flex-direction:column;gap:14px}
+.page > .card, .page section.card{margin:0}
+.card{background:#14161a;backdrop-filter:none;-webkit-backdrop-filter:none;border:1px solid rgba(255,255,255,.06);border-radius:20px;box-shadow:none;padding:18px 16px}
+nav.dock{display:none!important}
+
+.topbar{display:flex;align-items:center;gap:6px;margin:0;padding:2px 0 0;flex-wrap:nowrap}
+.topbar .ref-pill{height:32px;padding:0 11px;font-size:12.5px;flex:none;background:#1a1d22;border-color:rgba(255,255,255,.1)}
+.topbar .status-pills{margin:0;gap:6px;flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap}
+.topbar .spill{padding:6px 9px;font-size:11.5px;background:#1a1d22;border-color:rgba(255,255,255,.08);backdrop-filter:none;-webkit-backdrop-filter:none;gap:5px}
+.topbar .ib{width:32px;height:32px;flex:none;background:#1a1d22;border-color:rgba(255,255,255,.1)}
+@media (max-width:380px){.topbar .spill{font-size:10.5px;padding:6px 7px}.topbar .ref-pill{padding:0 9px}}
+
+.sec-title{font-size:19px;font-weight:800;margin:0 0 14px;letter-spacing:-.3px}
+
+/* 요약 카드 */
+.sc-label{font-size:13.5px;color:var(--tx2);font-weight:500}
+.sc-total{font-size:clamp(30px,8.6vw,38px);font-weight:800;letter-spacing:-1px;line-height:1.15;margin:4px 0 10px;color:#fff}
+.sc-total .sc-unit{font-size:18px;font-weight:600;color:var(--tx2);margin-left:5px}
+.sc-line{font-size:15px;color:var(--tx2);margin-top:3px}
+.sc-line b{font-weight:700;margin-left:6px}
+.sc-div{height:1px;background:rgba(255,255,255,.08);margin:16px 0 14px}
+.sc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
+.sc-k{font-size:13px;color:var(--tx2)}
+.sc-v{font-size:16px;font-weight:700;margin-top:3px;color:var(--tx);letter-spacing:-.2px}
+
+/* 보유종목 전체 합계 */
+.sum-box{background:#1a1d22;border-color:rgba(255,255,255,.05)}
+.sum-k{font-size:13.5px;color:var(--tx2);font-weight:500}
+.sum-main{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.sum-pnl{font-size:14px;font-weight:700}
+.sum-r{text-align:right}
+.sum-tot{font-size:24px;font-weight:800;letter-spacing:-.5px;line-height:1.2}
+.sum-day{font-size:13px;font-weight:600;margin-top:3px}
+.fpills{background:#0f1114}
+.seg-full,.seg-pill,.tr-pbar,.pbar{background:#0f1114}
+
+/* 팝업 내부 스크롤이 끝에 닿아도 배경으로 넘어가지 않게 */
+.modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#17191e}
+.modal-bg{overscroll-behavior:none;touch-action:none;background:rgba(4,5,7,.72)}
+.modal{touch-action:pan-y}
+.toast{bottom:calc(env(safe-area-inset-bottom) + 20px)}
+.sum-tot,.sum-pnl,.sum-day{white-space:nowrap}
+.sum-tot{font-size:22px}
+.sum-pnl{font-size:13.5px}
+.topbar .spill{flex:none}
+.topbar .status-pills{overflow-x:auto;scrollbar-width:none}

@@ -445,16 +445,55 @@ function statusPillsEl(V, live) {
 }
 
 // ---------- 중앙 플로팅 글래스 팝업 공통 래퍼 ----------
+// 배경 스크롤 잠금(iOS Safari/PWA): 열린 팝업 수를 세고, 마지막 팝업이 닫힐 때만 해제한다.
+let modalOpenCount = 0;
+let savedScrollY = 0;
+let unlockTimer = 0;
+function lockPageScroll() {
+  clearTimeout(unlockTimer);
+  if (modalOpenCount === 0 && !document.body.classList.contains("modal-open")) {
+    savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const st = document.body.style;
+    st.position = "fixed"; st.top = "-" + savedScrollY + "px"; st.left = "0"; st.right = "0"; st.width = "100%"; st.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    document.body.classList.add("modal-open");
+  }
+  modalOpenCount++;
+}
+function releasePageScroll() {
+  modalOpenCount = Math.max(0, modalOpenCount - 1);
+  if (modalOpenCount > 0) return;
+  // 구성 팝업 → 종목 차트 팝업 전환처럼 바로 새 팝업이 열리면 잠금을 유지한다.
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(() => {
+    if (modalOpenCount > 0 || document.querySelector(".modal-bg")) return;
+    const st = document.body.style;
+    st.position = ""; st.top = ""; st.left = ""; st.right = ""; st.width = ""; st.overflow = "";
+    document.documentElement.style.overflow = "";
+    document.body.classList.remove("modal-open");
+    window.scrollTo(0, savedScrollY);
+  }, 0);
+}
+
 function mountFloatingModal(contentNodes, onCloseCb) {
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     bg.remove();
     document.removeEventListener("keydown", onKey);
+    releasePageScroll();
     if (onCloseCb) onCloseCb();
   };
   const onKey = e => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   const modal = el("div", { class: "modal", onclick: e => e.stopPropagation() }, ...contentNodes(close));
   const bg = el("div", { class: "modal-bg", onclick: close }, modal);
+  // 배경(딤) 위에서 시작한 터치·휠은 뒤로 전달되지 않게 막는다. 팝업 안 스크롤은 허용한다.
+  const blockBg = e => { if (!modal.contains(e.target) && e.cancelable) e.preventDefault(); };
+  bg.addEventListener("touchmove", blockBg, { passive: false });
+  bg.addEventListener("wheel", blockBg, { passive: false });
+  lockPageScroll();
   document.body.append(bg);
   return close;
 }
@@ -837,51 +876,21 @@ function openGroupModal(group, D, V, live) {
   ]);
 }
 
-// ---------- 1. 요약 탭 (첨부 253a5d53) ----------
-function summaryTabView(D, V, live) {
+// ---------- 1. 요약 카드 ----------
+function summaryCardView(V) {
   const ratio = V.collateralRatio;
-  const barPct = ratio != null ? Math.min(100, Math.max(8, (ratio / 300) * 100)) : 70;
-  return el("div", {},
-    statusPillsEl(V, live),
-    el("div", { class: "card" },
-      el("div", { class: "net-label" }, "순자산"),
-      el("div", { class: "net-val num" }, Math.round(V.netAsset).toLocaleString("ko-KR"), el("span", { class: "unit-w" }, "원")),
-      el("div", { class: "kpi-grid num" },
-        el("div", { class: "kpi-card" },
-          el("div", { class: "kpi-k" }, "총 평가액"),
-          el("div", { class: "kpi-v" }, shortWon(V.total)),
-          el("div", { class: "kpi-s" }, won(V.total))
-        ),
-        el("div", { class: "kpi-card" },
-          el("div", { class: "kpi-k" }, "총 매입금액"),
-          el("div", { class: "kpi-v" }, shortWon(V.costTotal)),
-          el("div", { class: "kpi-s" }, won(V.costTotal))
-        ),
-        el("div", { class: "kpi-card" },
-          el("div", { class: "kpi-k" }, "총 손익"),
-          el("div", { class: "kpi-v " + dir(V.pnlTotal) }, shortWon(V.pnlTotal)),
-          el("div", { class: "kpi-s" }, sgn(V.pnlTotal) + " · " + pct(V.pnlPct))
-        ),
-        el("div", { class: "kpi-card" },
-          el("div", { class: "kpi-k" }, "주식담보대출"),
-          el("div", { class: "kpi-v" }, shortWon(V.loan)),
-          el("div", { class: "kpi-s" }, won(V.loan))
-        )
-      ),
-      el("div", { class: "delta-card num" },
-        el("div", { class: "delta-k" }, "전일 대비"),
-        el("div", { class: "delta-v " + dir(V.dayDelta) },
-          el("span", {}, sgn(V.dayDelta)),
-          el("span", { class: "dp" }, pct(V.deltaPct))
-        )
-      ),
-      ratio != null ? el("div", { class: "coll-wrap num" },
-        el("div", { class: "coll-head" },
-          el("span", {}, "담보비율 (NH 일반)"),
-          el("b", {}, ratio.toFixed(2) + "%")
-        ),
-        el("div", { class: "coll-track" }, el("div", { class: "coll-fill", style: "width:" + barPct.toFixed(1) + "%" }))
-      ) : null
+  const amt = n => Math.round(n).toLocaleString("ko-KR");
+  return el("section", { class: "card sum-card" },
+    el("div", { class: "sc-label" }, "총자산 (대출 차감 전)"),
+    el("div", { class: "sc-total num" }, amt(V.total), el("span", { class: "sc-unit" }, "원")),
+    el("div", { class: "sc-line num" }, "총손익", el("b", { class: dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + pct(V.pnlPct) + ")")),
+    el("div", { class: "sc-line num" }, "전일 대비", el("b", { class: dir(V.dayDelta) }, sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")")),
+    el("div", { class: "sc-div" }),
+    el("div", { class: "sc-grid num" },
+      el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "매입금액"), el("div", { class: "sc-v" }, won(V.costTotal))),
+      el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "주식담보대출"), el("div", { class: "sc-v" }, won(V.loan))),
+      el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "순자산"), el("div", { class: "sc-v" }, won(V.netAsset))),
+      ratio != null ? el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "담보비율 (NH 일반)"), el("div", { class: "sc-v" }, ratio.toFixed(2) + "%")) : null
     )
   );
 }
@@ -908,7 +917,9 @@ function trendTabView(D, V, live) {
   const allDaily = buildTrendPoints(D, V);
   const wrap = el("div", {});
   const card = el("div", { class: "card" });
-  wrap.append(statusPillsEl(V, live), card);
+  wrap.append(card);
+
+  const secTitle = () => el("h2", { class: "sec-title" }, "자산 추이");
 
   function getSeries() {
     if (trMode === "monthly") {
@@ -930,7 +941,7 @@ function trendTabView(D, V, live) {
 
   function draw() {
     const pts = getSeries();
-    if (!pts.length) { card.replaceChildren(el("div", { style: "color:var(--tx3);text-align:center;padding:30px" }, "추이 데이터 없음")); return; }
+    if (!pts.length) { card.replaceChildren(secTitle(), el("div", { style: "color:var(--tx3);text-align:center;padding:30px" }, "추이 데이터 없음")); return; }
     if (trSelIdx < 0 || trSelIdx >= pts.length) trSelIdx = pts.length - 1;
     const cur = pts[trSelIdx];
     const prev = trSelIdx > 0 ? pts[trSelIdx - 1] : null;
@@ -1016,6 +1027,7 @@ function trendTabView(D, V, live) {
     const chartBox = el("div", { class: "tr-chart-wrap" }, svg);
 
     card.replaceChildren(
+      secTitle(),
       el("div", { class: "tr-head" },
         el("div", { class: "tr-nav" },
           el("button", { disabled: trSelIdx <= 0, "aria-label": "이전", onclick: () => { if (trSelIdx > 0) { trSelIdx--; draw(); } } }, "‹"),
@@ -1062,7 +1074,7 @@ const MIX_COLS = ["#5b8def", "#49b97e", "#9d68e8", "#9aa3b5", "#f5b84a", "#ff7aa
 function mixTabView(D, V, live) {
   const wrap = el("div", {});
   const card = el("div", { class: "card" });
-  wrap.append(statusPillsEl(V, live), card);
+  wrap.append(card);
 
   function buildGroups() {
     const cashItems = [
@@ -1072,8 +1084,8 @@ function mixTabView(D, V, live) {
     if (mixMode === "cat") {
       const defs = [
         ["해외주식", V.holdings.filter(h => h.cat === "us"), "#5b8def"],
-        ["국내주식", V.holdings.filter(h => h.cat === "kr"), "#49b97e"],
-        ["ETF", V.holdings.filter(h => h.cat === "etf"), "#9d68e8"],
+        ["국내주식", V.holdings.filter(h => h.cat === "kr"), "#f27d3b"],
+        ["ETF", V.holdings.filter(h => h.cat === "etf"), "#1fb58a"],
       ];
       const out = defs.map(([label, items, color]) => {
         const val = items.reduce((a, h) => a + h.liveVal, 0);
@@ -1085,7 +1097,7 @@ function mixTabView(D, V, live) {
         return { label, color, val, pnl, ret, day, dayPct, w: V.total ? (val / V.total) * 100 : 0, items };
       }).filter(g => g.val > 0);
       out.push({
-        label: "현금성자산", color: "#9aa3b5", val: V.cashTotal,
+        label: "현금성자산", color: "#e0a21a", val: V.cashTotal,
         pnl: 0, ret: 0, day: 0, dayPct: 0,
         w: V.total ? (V.cashTotal / V.total) * 100 : 0,
         items: cashItems,
@@ -1268,10 +1280,13 @@ function holdingsTabView(D, V, live) {
   card.append(
     el("h2", { class: "htab-title" }, "보유종목"),
     el("div", { class: "sum-box num" },
-      el("div", { class: "sum-top" }, el("span", {}, "전체 합계"), el("b", {}, won(V.total))),
-      el("div", { class: "sum-bot" },
-        el("span", { class: dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + absPct(V.pnlPct) + ")"),
-        el("span", { class: dir(V.dayDelta) }, "전일 " + sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")")
+      el("div", { class: "sum-k" }, "전체 합계"),
+      el("div", { class: "sum-main" },
+        el("div", { class: "sum-pnl " + dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + pct(V.pnlPct) + ")"),
+        el("div", { class: "sum-r" },
+          el("div", { class: "sum-tot" }, won(V.total)),
+          el("div", { class: "sum-day " + dir(V.dayDelta) }, "전일 " + sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")")
+        )
       )
     ),
     fpills,
@@ -1280,68 +1295,46 @@ function holdingsTabView(D, V, live) {
   return card;
 }
 
-// ---------- 하단 4탭 아이콘 & 전체 렌더링 ----------
-let activeTab = localStorage.getItem("asset_tab") || "summary";
-
-function navIcon(kind) {
-  const s = sv("svg", { viewBox: "0 0 24 24" });
-  if (kind === "summary") {
-    s.append(sv("rect", { x: 3.5, y: 3.5, width: 7, height: 7, rx: 1.5 }), sv("rect", { x: 13.5, y: 3.5, width: 7, height: 7, rx: 1.5 }), sv("rect", { x: 3.5, y: 13.5, width: 7, height: 7, rx: 1.5 }), sv("rect", { x: 13.5, y: 13.5, width: 7, height: 7, rx: 1.5 }));
-  } else if (kind === "trend") {
-    s.append(sv("polyline", { points: "3 17 9 11 13 15 21 7" }), sv("polyline", { points: "16 7 21 7 21 12" }));
-  } else if (kind === "mix") {
-    s.append(sv("path", { d: "M21.21 15.89A10 10 0 1 1 8 2.83" }), sv("path", { d: "M22 12A10 10 0 0 0 12 2v10z" }));
-  } else {
-    s.append(sv("line", { x1: 8, y1: 6, x2: 21, y2: 6 }), sv("line", { x1: 8, y1: 12, x2: 21, y2: 12 }), sv("line", { x1: 8, y1: 18, x2: 21, y2: 18 }), sv("circle", { cx: 4, cy: 6, r: 1 }), sv("circle", { cx: 4, cy: 12, r: 1 }), sv("circle", { cx: 4, cy: 18, r: 1 }));
-  }
+// ---------- 단일 페이지 세로 스크롤 렌더링 ----------
+function lockIcon() {
+  const s = sv("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  s.append(sv("rect", { x: 5, y: 10.5, width: 14, height: 10, rx: 2.2 }), sv("path", { d: "M8 10.5V7.5a4 4 0 0 1 8 0v3" }));
   return s;
 }
 
 function renderApp(D, live, onRefresh, onLock) {
   const V = computeView(D, live);
-  let tabNode;
-  if (activeTab === "summary") tabNode = summaryTabView(D, V, live);
-  else if (activeTab === "trend") tabNode = trendTabView(D, V, live);
-  else if (activeTab === "mix") tabNode = mixTabView(D, V, live);
-  else tabNode = holdingsTabView(D, V, live);
-
-  return el("div", {},
+  return el("div", { class: "page" },
     el("div", { class: "topbar" },
-      el("h1", {}, "자산현황"),
-      el("div", { class: "topbar-r" },
-        el("button", { class: "ref-pill" + (live.status === "loading" ? " spin" : ""), onclick: onRefresh }, el("span", { class: "ic" }, "↻"), "새로고침"),
-        el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, "🔒")
-      )
+      el("button", { class: "ref-pill" + (live.status === "loading" ? " spin" : ""), onclick: onRefresh }, el("span", { class: "ic" }, "↻"), "새로고침"),
+      statusPillsEl(V, live),
+      el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())
     ),
-    tabNode,
-    el("nav", { class: "dock", "aria-label": "메뉴" },
-      [["summary", "요약"], ["trend", "추이"], ["mix", "구성"], ["holdings", "종목"]].map(([k, lb]) =>
-        el("button", {
-          class: activeTab === k ? "on" : "",
-          onclick: () => {
-            activeTab = k;
-            try { localStorage.setItem("asset_tab", k); } catch {}
-            $app.replaceChildren(renderApp(D, live, onRefresh, onLock));
-            window.scrollTo({ top: 0, behavior: "instant" });
-          },
-        }, navIcon(k), lb)
-      )
-    )
+    summaryCardView(V),
+    mixTabView(D, V, live),
+    holdingsTabView(D, V, live),
+    trendTabView(D, V, live)
   );
 }
 
 // ---------- 앱 흐름 ----------
 let key = null, lastLoad = 0, currentData = null, currentLive = null;
+function paintApp() {
+  const locked = document.body.classList.contains("modal-open");
+  const y = locked ? savedScrollY : (window.scrollY || window.pageYOffset || 0);
+  $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
+  if (!locked) window.scrollTo(0, y);
+}
 
 async function showData(blob) {
   currentData = await decrypt(key, blob);
   currentLive = initLiveState(currentData);
   currentLive.status = "loading";
   lastLoad = Date.now();
-  $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
+  paintApp();
 
-  await fetchLiveQuotes(currentData, currentLive, () => { if (currentData && currentLive) $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock)); });
-  $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
+  await fetchLiveQuotes(currentData, currentLive, () => { if (currentData && currentLive) paintApp(); });
+  paintApp();
 }
 
 async function refresh() {
@@ -1349,7 +1342,7 @@ async function refresh() {
   try {
     if (currentData && currentLive) {
       currentLive.status = "loading";
-      $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
+      paintApp();
     }
     const blob = await fetchBlob();
     await showData(blob);
@@ -1358,7 +1351,7 @@ async function refresh() {
     else {
       if (currentData && currentLive) {
         currentLive.status = "snapshot";
-        $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
+        paintApp();
       }
       toast("시세 새로고침 실패 (스냅샷 유지)");
     }
