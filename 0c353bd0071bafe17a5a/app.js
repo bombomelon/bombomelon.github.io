@@ -255,7 +255,7 @@ function downsampleBars(bars, maxPts = 64) {
 
 function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
   const clean = rawBars
-    .map(b => ({ t: b.tradeTimeinMills || 0, o: parseNum(b.open), h: parseNum(b.high), l: parseNum(b.low), c: parseNum(b.close) }))
+    .map(b => ({ t: b.tradeTimeinMills || 0, tt: String(b.tradeTime || ""), o: parseNum(b.open), h: parseNum(b.high), l: parseNum(b.low), c: parseNum(b.close) }))
     .filter(b => b.c != null && b.t > 0);
   if (!clean.length) return null;
 
@@ -311,7 +311,9 @@ function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
     hours = "정규장 09:00–15:30 (한국시간)";
   }
 
-  return { labels, values, high: rnd(hi), low: rnd(lo), open: rnd(op), last: rnd(last), ref: rnd(base), chg, chgPct, status, hours, splitIdx, splitLabels, live: true };
+  const ts = sampled.map(b => b.t);
+  const tt = sampled.map(b => b.tt);
+  return { labels, values, ts, tt, high: rnd(hi), low: rnd(lo), open: rnd(op), last: rnd(last), ref: rnd(base), chg, chgPct, status, hours, splitIdx, splitLabels, live: true };
 }
 
 async function fetchLiveChart(D, live, ticker, isUsd, period) {
@@ -458,8 +460,86 @@ function mountFloatingModal(contentNodes, onCloseCb) {
 }
 
 // ---------- 종목 상세 차트 팝업 (첨부 a02749a2 동일 구성) ----------
+
+// ---------- 고정 장 시간축 (1일 / 주간·프리마켓) ----------
+function sunIcon() {
+  const s = sv("svg", { viewBox: "0 0 24 24", width: 17, height: 17, fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round", "aria-hidden": "true" });
+  s.append(sv("circle", { cx: 12, cy: 12, r: 4 }));
+  const rays = [[12, 2.2, 12, 4.6], [12, 19.4, 12, 21.8], [2.2, 12, 4.6, 12], [19.4, 12, 21.8, 12], [5.1, 5.1, 6.8, 6.8], [17.2, 17.2, 18.9, 18.9], [5.1, 18.9, 6.8, 17.2], [17.2, 6.8, 18.9, 5.1]];
+  for (const [x1, y1, x2, y2] of rays) s.append(sv("line", { x1, y1, x2, y2 }));
+  s.style.display = "block";
+  return s;
+}
+function tzParts(ms, tz) {
+  const d = new Date(ms);
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const o = {};
+  for (const p of f.formatToParts(d)) o[p.type] = p.value;
+  return { y: +o.year, m: +o.month, d: +o.day, h: (+o.hour) % 24, min: +o.minute };
+}
+const ymdKey = p => p.y * 10000 + p.m * 100 + p.d;
+function hmOf(label) { const m = /^\s*(\d{1,2}):(\d{2})/.exec(label || ""); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+
+// 차트 포인트별 축 위치(분). US는 ET, 국내는 KST 기준.
+function axisOffsets(ch, period, isUsd) {
+  const n = ch.values.length;
+  const out = new Array(n).fill(null);
+  if (isUsd && Array.isArray(ch.tt) && ch.tt.length === n && ch.tt.every(s => /^\d{12,14}$/.test(s))) {
+    const keys = ch.tt.map(s => +s.slice(0, 8));
+    if (period === "1d") {
+      const reg = ch.tt.map((s, i) => { const m = (+s.slice(8, 10)) * 60 + (+s.slice(10, 12)); return m >= 570 && m <= 1200 ? keys[i] : null; }).filter(k => k != null);
+      const day = reg.length ? Math.max(...reg) : Math.max(...keys);
+      ch.tt.forEach((s, i) => { if (keys[i] === day) { const m = (+s.slice(8, 10)) * 60 + (+s.slice(10, 12)); if (m >= 570 && m <= 1200) out[i] = m - 570; } });
+      return out;
+    }
+    if (period === "pre") {
+      // 21:00 ET(전일) ~ 09:30 ET
+      const eve = ch.tt.map((s, i) => ((+s.slice(8, 10)) >= 20 ? keys[i] : null)).filter(k => k != null);
+      const morn = ch.tt.map((s, i) => { const hh = +s.slice(8, 10); return hh < 9 || (hh === 9 && +s.slice(10, 12) <= 30) ? keys[i] : null; }).filter(k => k != null);
+      const eveDay = eve.length ? Math.max(...eve) : null;
+      const mornDay = morn.length ? Math.max(...morn) : null;
+      ch.tt.forEach((s, i) => {
+        const m = (+s.slice(8, 10)) * 60 + (+s.slice(10, 12));
+        if (eveDay != null && keys[i] === eveDay && m >= 21 * 60) out[i] = m - 21 * 60;
+        else if (mornDay != null && keys[i] === mornDay && m <= 570) out[i] = m + 180;
+      });
+      return out;
+    }
+  }
+  if (Array.isArray(ch.ts) && ch.ts.length === n) {
+    const ps = ch.ts.map(t => tzParts(t, isUsd ? "America/New_York" : "Asia/Seoul"));
+    if (!isUsd && period === "1d") {
+      const day = Math.max(...ps.map(ymdKey));
+      ps.forEach((p, i) => { if (ymdKey(p) === day) { const m = p.h * 60 + p.min; if (m >= 540 && m <= 930) out[i] = m - 540; } });
+      return out;
+    }
+  }
+  // 스냅샷(라벨만 있음): 라벨은 KST HH:MM
+  const ks = (ch.labels || []).map(hmOf);
+  let shift = 0;
+  for (let i = 1; i < ks.length; i++) if (ks[i] != null && ks[i - 1] != null && ks[i] < ks[i - 1] - 60) shift = i;
+  ks.forEach((k, i) => {
+    if (k == null) return;
+    if (!isUsd && period === "1d") { if (k >= 540 && k <= 930) out[i] = k - 540; return; }
+    const e = (k - 14 * 60 + 1440) % 1440; // KST → ET(겨울, -14h)
+    if (period === "1d") { if (e >= 570 && e <= 1200) out[i] = e - 570; }
+    else if (period === "pre") {
+      if (i < shift && e >= 1260) out[i] = e - 1260;
+      else if (i >= shift && e <= 570) out[i] = e + 180;
+      else if (shift === 0 && e >= 1260) out[i] = e - 1260;
+    }
+  });
+  return out;
+}
+function axisSpec(period, isUsd) {
+  if (isUsd && period === "1d") return { span: 630, ticks: [[0, "09:30", "start"], [390, "16:00", "middle"], [630, "20:00", "end"]], shadeFrom: 390, shadeLabel: "애프터마켓", splitLabels: null };
+  if (isUsd && period === "pre") return { span: 750, ticks: [[0, "21:00", "start"], [420, "04:00", "middle"], [750, "09:30", "end"]], shadeFrom: 420, shadeLabel: null, splitLabels: ["주간거래", "프리마켓"] };
+  if (!isUsd && period === "1d") return { span: 390, ticks: [[0, "09:00", "start"], [195, "12:15", "middle"], [390, "15:30", "end"]], shadeFrom: null, shadeLabel: null, splitLabels: null };
+  return null;
+}
+
 const PERIOD_META = {
-  pre: { label: "☀", refText: "전일 종가 대비", sun: true },
+  pre: { label: "sun", refText: "전일 종가 대비", sun: true },
   "1d": { label: "1일", refText: "전일 종가 대비" },
   "1w": { label: "1주", refText: "1주 전 종가 대비" },
   "1m": { label: "1개월", refText: "1개월 수익률" },
@@ -485,18 +565,20 @@ function openHoldingModal(h, D, V, live) {
   const fmtPx = v => h.isUsd ? usd(v) : won(v);
   const fmtChg = v => h.isUsd ? (v < 0 ? "-" : "") + usd(Math.abs(v)) : (v < 0 ? "-" : "") + won(Math.abs(v));
 
+  const syncQuote = () => ["pre", "1d"].includes(curP) && h.livePx > 0;
   function updateHeader(ch, hoverIdx = -1) {
-    const val = hoverIdx >= 0 ? ch.values[hoverIdx] : ch.last;
-    const base = ch.ref ?? ch.values[0];
-    const diff = hoverIdx >= 0 ? (val - base) : ch.chg;
-    const diffPct = hoverIdx >= 0 ? (base ? (diff / base) * 100 : 0) : ch.chgPct;
+    const sync = syncQuote();
+    const val = hoverIdx >= 0 ? ch.values[hoverIdx] : (sync ? h.livePx : ch.last);
+    const base = sync && h.livePx - h.dayChgUnit > 0 ? h.livePx - h.dayChgUnit : (ch.ref ?? ch.values[0]);
+    const diff = hoverIdx >= 0 ? (val - base) : (sync ? h.dayChgUnit : ch.chg);
+    const diffPct = hoverIdx >= 0 ? (base ? (diff / base) * 100 : 0) : (sync ? h.dayChgPct : ch.chgPct);
     const cls = dir(diff);
     const arrow = diff > 0 ? "▲ " : diff < 0 ? "▼ " : "";
 
-    priceRow.replaceChildren(
+    priceRow.replaceChildren(...[
       el("span", { class: "m-price" }, fmtPx(val)),
       h.isUsd ? el("span", { class: "m-krw" }, "약 " + won(val * V.fx)) : null
-    );
+    ].filter(Boolean));
     const refLabel = hoverIdx >= 0 ? (ch.labels[hoverIdx] || "") + " · " + PERIOD_META[curP].refText : PERIOD_META[curP].refText;
     chgRow.replaceChildren(
       el("span", { class: cls }, arrow + fmtChg(diff) + " (" + pct(diffPct) + ")"),
@@ -533,7 +615,18 @@ function openHoldingModal(h, D, V, live) {
     if (refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
     const pad = (maxV - minV) * 0.1 || (maxV * 0.01) || 1;
     const lo = minV - pad, hi = maxV + pad;
-    const x = i => L + (i * (W - L - R)) / Math.max(1, n - 1);
+    const spec = axisSpec(curP, h.isUsd);
+    let offs = spec ? axisOffsets(ch, curP, h.isUsd) : null;
+    const fixed = !!spec && offs.filter(o => o != null).length >= 1;
+    if (fixed) {
+      let prevO = -1;
+      offs = offs.map(o => { if (o == null) return null; if (o < prevO) o = prevO; prevO = o; return o; });
+    }
+    const idxMap = [];
+    for (let i = 0; i < n; i++) if (!fixed || offs[i] != null) idxMap.push(i);
+    const x = i => fixed
+      ? L + (Math.max(0, Math.min(spec.span, offs[i] ?? 0)) / spec.span) * (W - L - R)
+      : L + (i * (W - L - R)) / Math.max(1, n - 1);
     const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
     const isUp = ch.chg >= 0;
     const strokeCol = isUp ? "#e9635a" : "#5d98ff";
@@ -545,7 +638,22 @@ function openHoldingModal(h, D, V, live) {
     grad.append(sv("stop", { offset: "0%", "stop-color": strokeCol, "stop-opacity": ".36" }), sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" }));
     defs.append(grad); svg.append(defs);
 
-    if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
+    if (fixed) {
+      if (spec.shadeFrom != null) {
+        const sx = L + (spec.shadeFrom / spec.span) * (W - L - R);
+        svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.045)" }));
+        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "rgba(255,255,255,.1)", "stroke-width": 1 }));
+        if (spec.shadeLabel) {
+          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "#838fa8", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
+          svg.append(tR);
+        }
+        if (spec.splitLabels) {
+          const tL = sv("text", { x: L + 2, y: 11, fill: "#838fa8", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
+          const tM = sv("text", { x: sx + 5, y: 11, fill: "#838fa8", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
+          svg.append(tL, tM);
+        }
+      }
+    } else if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
       const sx = x(ch.splitIdx);
       svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.045)" }));
       svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "rgba(255,255,255,.1)", "stroke-width": 1 }));
@@ -569,18 +677,32 @@ function openHoldingModal(h, D, V, live) {
       svg.append(rt);
     }
 
-    const pathD = vals.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
-    svg.append(sv("path", { d: pathD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + gid + ")" }));
-    svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-    svg.append(sv("circle", { cx: x(n - 1), cy: y(vals[n - 1]), r: 3.8, fill: "#1a2030", stroke: strokeCol, "stroke-width": 2 }));
+    const i0 = idxMap[0], iN = idxMap[idxMap.length - 1];
+    if (idxMap.length >= 2) {
+      const pathD = idxMap.map((i, k) => (k ? "L" : "M") + x(i).toFixed(1) + " " + y(vals[i]).toFixed(1)).join(" ");
+      svg.append(sv("path", { d: pathD + " L" + x(iN).toFixed(1) + " " + (H - B) + " L" + x(i0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + gid + ")" }));
+      svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    } else if (idxMap.length === 1) {
+      svg.append(sv("line", { x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: H - B, stroke: strokeCol, "stroke-width": 2 }));
+    }
+    svg.append(sv("circle", { cx: x(iN), cy: y(vals[iN]), r: 3.8, fill: "#1a2030", stroke: strokeCol, "stroke-width": 2 }));
 
-    const tickCount = curP === "1w" ? Math.min(5, n) : 3;
-    for (let k = 0; k < tickCount; k++) {
-      const idx = Math.round((k * (n - 1)) / Math.max(1, tickCount - 1));
-      const anchor = k === 0 ? "start" : k === tickCount - 1 ? "end" : "middle";
-      const xt = sv("text", { x: x(idx), y: H - 6, "text-anchor": anchor, fill: "#727d96", "font-size": 9.5 });
-      xt.textContent = ch.labels[idx] || "";
-      svg.append(xt);
+    if (fixed) {
+      for (const [off, lb, anchor] of spec.ticks) {
+        const tx = L + (off / spec.span) * (W - L - R);
+        const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "#727d96", "font-size": 9.5 });
+        xt.textContent = lb;
+        svg.append(xt);
+      }
+    } else {
+      const tickCount = curP === "1w" ? Math.min(5, n) : 3;
+      for (let k = 0; k < tickCount; k++) {
+        const idx = Math.round((k * (n - 1)) / Math.max(1, tickCount - 1));
+        const anchor = k === 0 ? "start" : k === tickCount - 1 ? "end" : "middle";
+        const xt = sv("text", { x: x(idx), y: H - 6, "text-anchor": anchor, fill: "#727d96", "font-size": 9.5 });
+        xt.textContent = ch.labels[idx] || "";
+        svg.append(xt);
+      }
     }
 
     const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "rgba(255,255,255,.45)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
@@ -590,7 +712,8 @@ function openHoldingModal(h, D, V, live) {
     const scrub = ev => {
       const rect = svg.getBoundingClientRect();
       const px = ((ev.clientX - rect.left) / rect.width) * W;
-      const idx = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+      let idx = idxMap[0], best = Infinity;
+      for (const i of idxMap) { const dd = Math.abs(x(i) - px); if (dd < best) { best = dd; idx = i; } }
       crossLine.setAttribute("x1", x(idx)); crossLine.setAttribute("x2", x(idx)); crossLine.setAttribute("visibility", "visible");
       crossDot.setAttribute("cx", x(idx)); crossDot.setAttribute("cy", y(vals[idx])); crossDot.setAttribute("visibility", "visible");
       updateHeader(ch, idx);
@@ -624,7 +747,7 @@ function openHoldingModal(h, D, V, live) {
     curP = p;
     pbar.replaceChildren(...periods.map(pk => {
       const m = PERIOD_META[pk];
-      return el("button", { class: (m.sun ? "sun " : "") + (curP === pk ? "on" : ""), onclick: () => selectPeriod(pk) }, m.label);
+      return el("button", { class: (m.sun ? "sun " : "") + (curP === pk ? "on" : ""), "aria-label": m.sun ? "주간·프리마켓" : null, onclick: () => selectPeriod(pk) }, m.sun ? sunIcon() : m.label);
     }));
     const cached = live.charts[h.ticker + ":" + p] || getSnapshotChart(p);
     renderChart(cached, !cached?.live);
@@ -790,7 +913,8 @@ function trendTabView(D, V, live) {
   function getSeries() {
     if (trMode === "monthly") {
       const byM = new Map();
-      for (const p of allDaily) byM.set(p.dt.slice(0, 7), p);
+      for (const m of (Array.isArray(D.trendMonthly) ? D.trendMonthly : [])) byM.set(m.ym, { dt: m.ym + "-01", ev: m.ev, cost: m.cost });
+      for (const p of allDaily) byM.set(p.dt.slice(0, 7), p); // 일별 기록의 월 마지막 값(최신 월은 실시간) 우선
       return [...byM.entries()].map(([ym, p]) => {
         const mNum = Number(ym.slice(5, 7));
         return { key: ym, title: mNum + "월 투자", xLab: String(mNum), compName: mNum + "월", ev: p.ev, cost: p.cost };
@@ -923,7 +1047,7 @@ function trendTabView(D, V, live) {
         [["1m", "1개월"], ["3m", "3개월"], ["6m", "6개월"], ["all", "전체"]].map(([k, lb]) =>
           el("button", { class: trRange === k ? "on" : "", onclick: () => { trRange = k; trSelIdx = -1; draw(); } }, lb)
         )
-      ) : null
+      ) : ""
     );
   }
 
