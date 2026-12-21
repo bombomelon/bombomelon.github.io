@@ -513,3 +513,39 @@ nav.dock{display:none!important}
 .topbar{flex-wrap:wrap;row-gap:8px}
 .topbar .ref-pill{margin-right:auto}
 .topbar .status-pills{order:3;flex:1 0 100%;justify-content:flex-start;overflow:visible}
+
+/* ========== v6: 상단 바 한 줄 ========== */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;white-space:nowrap;margin:0;padding:2px 0 0}
+.topbar .ref-icon{width:34px;height:34px;padding:0;border-radius:50%;margin-right:0;flex:none;font-size:17px;display:grid;place-items:center}
+.topbar .ref-icon .ic{font-size:17px;line-height:1}
+.topbar .ib{width:34px;height:34px;flex:none}
+.topbar .status-pills{order:0;flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;overflow:visible;margin:0}
+.topbar .spill{flex:none;white-space:nowrap;padding:6px 9px;font-size:12px;gap:5px}
+@media (max-width:360px){.topbar .spill{font-size:11px;padding:6px 7px}}
+/* 좁은 화면에서 보유종목 전체 합계 박스가 오른쪽으로 넘치지 않게 */
+.sum-main{flex-wrap:wrap;row-gap:4px}
+.sum-r{margin-left:auto}
+@media (max-width: 430px){
+  .sum-main{gap:6px}
+  .sum-pnl{font-size:12px;letter-spacing:-.3px}
+  .sum-tot{font-size:19px}
+  .sum-day{font-size:11.5px;letter-spacing:-.3px}
+}
+@media (max-width: 380px){
+  .card{padding-left:13px;padding-right:13px}
+  .sum-box{padding-left:11px;padding-right:11px}
+  .sum-main{gap:5px}
+  .sum-pnl{font-size:11.5px;letter-spacing:-.4px}
+  .sum-tot{font-size:18px}
+  .sum-day{font-size:11px;letter-spacing:-.4px}
+}
+/* ========== v6 추가: 합계 박스 세로 스택 · 가로 스크롤 방지 ========== */
+html,body{width:100%;max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+#app,.page{max-width:min(520px,100%);overflow-x:clip}
+.page > *{max-width:100%;min-width:0}
+.card,.sum-box{max-width:100%;box-sizing:border-box}
+.sum-box{overflow:hidden;display:flex;flex-direction:column;align-items:stretch}
+.sum-box .sum-k,.sum-box .sum-pnl{text-align:left;max-width:100%}
+.sum-box .sum-pnl{font-size:14px;font-weight:700;margin-top:6px;letter-spacing:0}
+.sum-box .sum-tot{text-align:right;font-size:26px;font-weight:800;letter-spacing:-.5px;line-height:1.2;margin-top:8px;max-width:100%;white-space:nowrap}
+.sum-box .sum-day{text-align:right;font-size:13px;font-weight:600;margin-top:3px;letter-spacing:0;max-width:100%;white-space:nowrap}

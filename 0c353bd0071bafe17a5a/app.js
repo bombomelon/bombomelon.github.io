@@ -439,8 +439,8 @@ function statusPillsEl(V, live) {
   const dotCls = live.status === "live" ? "live-dot" : live.status === "loading" ? "live-dot loading" : "live-dot snap";
   const stamp = live.status === "loading" ? "조회 중..." : (live.updatedLabel || "-");
   return el("div", { class: "status-pills num" },
-    el("div", { class: "spill" }, el("span", { class: dotCls }), "시세 기준 ", el("b", {}, stamp)),
-    el("div", { class: "spill" }, "USD/KRW ", el("b", {}, Math.round(V.fx).toLocaleString("ko-KR") + "원"))
+    el("div", { class: "spill", title: "시세 기준" }, el("span", { class: dotCls }), el("b", {}, stamp.replace(/\.\s+(?=\d)/g, "."))),
+    el("div", { class: "spill" }, "USD ", el("b", {}, Math.round(V.fx).toLocaleString("ko-KR") + "원"))
   );
 }
 
@@ -1184,6 +1184,39 @@ function holdingsTabView(D, V, live) {
   const filters = [["all", "전체"], ["kr", "국내주식"], ["us", "해외주식"], ["etf", "ETF"], ["cash", "현금성자산"]];
   const fpills = el("div", { class: "fpills" });
   const body = el("div", {});
+  const sumBox = el("div", { class: "sum-box num" });
+
+  // 선택된 필터의 종목만 합산한다.
+  function filterSummary() {
+    const label = { all: "전체 합계", kr: "국내주식 합계", us: "해외주식 합계", etf: "ETF 합계", cash: "현금성자산 합계" }[hFilter] || "전체 합계";
+    if (hFilter === "all") return { label, val: V.total, pnl: V.pnlTotal, ret: V.pnlPct, day: V.dayDelta, dayPct: V.deltaPct, usd: false };
+    if (hFilter === "cash") return { label, val: V.cashTotal, pnl: 0, ret: 0, day: 0, dayPct: 0, usd: false, cash: true };
+    const list = V.holdings.filter(h => h.cat === hFilter);
+    const val = list.reduce((a, h) => a + h.liveVal, 0);
+    const cost = list.reduce((a, h) => a + h.cost, 0);
+    const pnl = val - cost;
+    const day = list.reduce((a, h) => a + h.dayChgKrw, 0);
+    const out = { label, val, pnl, ret: cost > 0 ? (pnl / cost) * 100 : 0, day, dayPct: (val - day) > 0 ? (day / (val - day)) * 100 : 0, usd: false };
+    if (hFilter === "us" && showUsd) {
+      const valU = list.reduce((a, h) => a + (h.liveValUsd || 0), 0);
+      const pnlU = list.reduce((a, h) => a + (h.livePnlUsd || 0), 0);
+      const dayU = list.reduce((a, h) => a + (h.dayChgUsd || 0), 0);
+      const costU = valU - pnlU;
+      Object.assign(out, { usd: true, val: valU, pnl: pnlU, ret: costU > 0 ? (pnlU / costU) * 100 : 0, day: dayU });
+    }
+    return out;
+  }
+  function drawSummary() {
+    const f = filterSummary();
+    const fw = f.usd ? usd : won;
+    const fs = f.usd ? sgnUsd : sgn;
+    sumBox.replaceChildren(
+      el("div", { class: "sum-k" }, f.label),
+      el("div", { class: "sum-pnl " + dir(f.pnl) }, fs(f.pnl) + " (" + pct(f.ret) + ")"),
+      el("div", { class: "sum-tot" }, fw(f.val)),
+      el("div", { class: "sum-day " + dir(f.day) }, "전일 " + fs(f.day) + " (" + pct(f.dayPct) + ")")
+    );
+  }
 
   const tickerCounts = {};
   for (const h of V.holdings) tickerCounts[h.ticker] = (tickerCounts[h.ticker] || 0) + 1;
@@ -1236,6 +1269,7 @@ function holdingsTabView(D, V, live) {
   }
 
   function draw() {
+    drawSummary();
     fpills.replaceChildren(...filters.map(([k, lb]) =>
       el("button", { class: hFilter === k ? "on" : "", onclick: () => { hFilter = k; draw(); } }, lb)
     ));
@@ -1279,16 +1313,7 @@ function holdingsTabView(D, V, live) {
   draw();
   card.append(
     el("h2", { class: "htab-title" }, "보유종목"),
-    el("div", { class: "sum-box num" },
-      el("div", { class: "sum-k" }, "전체 합계"),
-      el("div", { class: "sum-main" },
-        el("div", { class: "sum-pnl " + dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + pct(V.pnlPct) + ")"),
-        el("div", { class: "sum-r" },
-          el("div", { class: "sum-tot" }, won(V.total)),
-          el("div", { class: "sum-day " + dir(V.dayDelta) }, "전일 " + sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")")
-        )
-      )
-    ),
+    sumBox,
     fpills,
     body
   );
@@ -1306,7 +1331,7 @@ function renderApp(D, live, onRefresh, onLock) {
   const V = computeView(D, live);
   return el("div", { class: "page" },
     el("div", { class: "topbar" },
-      el("button", { class: "ref-pill" + (live.status === "loading" ? " spin" : ""), onclick: onRefresh }, el("span", { class: "ic" }, "↻"), "새로고침"),
+      el("button", { class: "ib ref-pill ref-icon" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", title: "새로고침", onclick: onRefresh }, el("span", { class: "ic" }, "↻")),
       statusPillsEl(V, live),
       el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())
     ),
