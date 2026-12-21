@@ -9,7 +9,21 @@ const sgnUsd = n => (n > 0 ? "+" : n < 0 ? "-" : "") + "$" + Math.abs(n).toLocal
 const pct = n => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%";
 const absPct = n => Math.abs(Number(n)).toFixed(2) + "%";
 const dir = n => (n > 0 ? "up" : n < 0 ? "down" : "flat");
-const PAL = ["#6ea8ff", "#38c78b", "#f5b84a", "#b583ff", "#ff7aa8", "#4dd0e1"];
+
+function shortWon(n) {
+  const neg = n < 0;
+  const a = Math.abs(Math.round(n));
+  const eok = Math.floor(a / 1e8);
+  const man = Math.round((a % 1e8) / 1e4);
+  let s = "";
+  if (eok > 0) s = eok + "억" + (man > 0 ? " " + man.toLocaleString("ko-KR") + "만원" : "원");
+  else if (a >= 1e4) s = Math.round(a / 1e4).toLocaleString("ko-KR") + "만원";
+  else s = a.toLocaleString("ko-KR") + "원";
+  return (neg ? "-" : "") + s;
+}
+function shortEok(n) {
+  return (n / 1e8).toFixed(2).replace(/.?0+$/, "") + "억";
+}
 
 function el(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -52,17 +66,12 @@ async function decrypt(key, blob) {
 // ---------- 시간/숫자 유틸 ----------
 function kstParts(ms) {
   const d = new Date(ms + 9 * 3600 * 1000);
-  return {
-    y: d.getUTCFullYear(),
-    m: d.getUTCMonth() + 1,
-    d: d.getUTCDate(),
-    h: d.getUTCHours(),
-    min: d.getUTCMinutes(),
-    dow: d.getUTCDay(),
-  };
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), min: d.getUTCMinutes(), dow: d.getUTCDay() };
 }
 const pad2 = n => String(n).padStart(2, "0");
 function fmtKstHM(ms) { const p = kstParts(ms); return pad2(p.h) + ":" + pad2(p.min); }
+function fmtKstStamp(ms) { const p = kstParts(ms); return p.m + ". " + p.d + ". " + pad2(p.h) + ":" + pad2(p.min) + " KST"; }
+function fmtKstISO(ms) { const p = kstParts(ms); return p.y + "-" + pad2(p.m) + "-" + pad2(p.d); }
 function fmtKstMD(ms) { const p = kstParts(ms); return p.m + "/" + p.d; }
 function fmtKstYMD(ms) { const p = kstParts(ms); return String(p.y).slice(2) + "/" + pad2(p.m) + "/" + pad2(p.d); }
 function parseNum(v) {
@@ -111,23 +120,27 @@ function initLiveState(D) {
       };
     }
   }
+  let snapLabel = "";
+  if (snap.fetchedAtKST) {
+    const m = /(d{2})-(d{2})s+(d{2}:d{2})/.exec(snap.fetchedAtKST);
+    snapLabel = m ? Number(m[1]) + ". " + Number(m[2]) + ". " + m[3] + " KST" : snap.fetchedAtKST;
+  }
   return {
     fx: snap.fx?.rate || 1334.7,
     fxSource: snap.fx?.source || "snapshot",
     quotes,
-    charts: {}, // key: ticker + ":" + period -> chartObj
-    status: "snapshot", // "loading" | "live" | "snapshot"
-    updatedLabel: snap.fetchedAtKST ? snap.fetchedAtKST.replace(/^d{4}-/, "") : "",
+    charts: {},
+    status: "snapshot",
+    updatedLabel: snapLabel,
     liveCount: 0,
   };
 }
 
-async function fetchLiveQuotes(D, live) {
+async function fetchLiveQuotes(D, live, onPartial) {
   const usTickers = [...new Set(D.holdings.filter(h => h.extra?.ccy === "USD").map(h => h.extra.ticker))];
   const krTickers = [...new Set(D.holdings.filter(h => h.extra?.ccy === "KRW").map(h => h.extra.ticker))];
   let liveHits = 0;
 
-  // 1) US 종목 + USD/KRW 환율 (CNBC Quote API — Access-Control-Allow-Origin: *, 단일 요청)
   const usPromise = (async () => {
     if (!usTickers.length) return;
     const syms = [...usTickers, "KRW="].join("|");
@@ -140,11 +153,7 @@ async function fetchLiveQuotes(D, live) {
         if (!q || !q.symbol) continue;
         if (q.symbol === "KRW=") {
           const fxv = parseNum(q.last);
-          if (fxv && fxv > 800 && fxv < 2500) {
-            live.fx = fxv;
-            live.fxSource = "CNBC FX";
-            liveHits++;
-          }
+          if (fxv && fxv > 800 && fxv < 2500) { live.fx = fxv; live.fxSource = "CNBC FX"; liveHits++; }
           continue;
         }
         const tk = q.symbol;
@@ -159,26 +168,19 @@ async function fetchLiveQuotes(D, live) {
         const st = q.curmktstatus || "";
         const extType = ext?.type || "";
 
-        let livePx = regLast;
-        let refClose = prevClose || regLast;
-        let dayChg = regChg;
-        let dayChgPct = regPct;
-        let marketLabel = "장마감";
-        let statusDetail = "정규장 마감";
+        let livePx = regLast, refClose = prevClose || regLast, dayChg = regChg, dayChgPct = regPct;
+        let marketLabel = "장마감", statusDetail = "정규장 마감";
 
         if (st === "REG_MKT") {
-          marketLabel = "정규장";
-          statusDetail = "정규장 진행 중";
+          marketLabel = "정규장"; statusDetail = "정규장 진행 중";
         } else if ((st === "PRE_MKT" || extType === "PRE_MKT") && extLast != null) {
-          livePx = extLast;
-          refClose = regLast || prevClose;
+          livePx = extLast; refClose = regLast || prevClose;
           dayChg = extChg ?? (livePx - refClose);
           dayChgPct = extPct ?? (refClose ? (dayChg / refClose) * 100 : 0);
           marketLabel = "프리마켓";
           statusDetail = st === "PRE_MKT" ? "프리마켓 진행 중" : "프리마켓 마감";
         } else if ((st === "POST_MKT" || extType === "POST_MKT") && extLast != null) {
-          livePx = extLast;
-          refClose = regLast || prevClose;
+          livePx = extLast; refClose = regLast || prevClose;
           dayChg = extChg ?? (livePx - refClose);
           dayChgPct = extPct ?? (refClose ? (dayChg / refClose) * 100 : 0);
           marketLabel = "애프터마켓";
@@ -187,23 +189,17 @@ async function fetchLiveQuotes(D, live) {
 
         if (livePx != null) {
           live.quotes[tk] = {
-            ticker: tk,
-            ccy: "USD",
+            ticker: tk, ccy: "USD",
             exchange: q.exchange || live.quotes[tk]?.exchange || "NASDAQ",
-            livePrice: livePx,
-            regClose: regLast ?? livePx,
-            refClose: refClose ?? livePx,
-            dayChg: Number(dayChg.toFixed(2)),
-            dayChgPct: Number(dayChgPct.toFixed(2)),
-            marketLabel,
-            statusDetail,
-            source: "live",
+            livePrice: livePx, regClose: regLast ?? livePx, refClose: refClose ?? livePx,
+            dayChg: Number(dayChg.toFixed(2)), dayChgPct: Number(dayChgPct.toFixed(2)),
+            marketLabel, statusDetail, source: "live",
           };
           liveHits++;
         }
       }
+      if (liveHits > 0 && onPartial) { live.status = "live"; live.updatedLabel = fmtKstStamp(Date.now()); onPartial(); }
     } catch {
-      // FX 보조 폴백 (ER-API, ACAO: *)
       try {
         const fxj = await fetchJsonTimeout("https://open.er-api.com/v6/latest/USD", 6000);
         const r = fxj?.rates?.KRW;
@@ -212,15 +208,13 @@ async function fetchLiveQuotes(D, live) {
     }
   })();
 
-  // 2) KR 종목/ETF (CNBC Harmony 1D Chart — Access-Control-Allow-Origin: *)
   const krPromises = krTickers.map(async tk => {
     const url = "https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=" + encodeURIComponent(tk + "-KR");
     try {
       const j = await fetchJsonTimeout(url, 8000);
       const bars = j?.barData?.priceBars;
       if (!Array.isArray(bars) || !bars.length) return;
-      const lastBar = bars[bars.length - 1];
-      const livePx = parseNum(lastBar.close);
+      const livePx = parseNum(bars[bars.length - 1].close);
       if (livePx == null) return;
       const prev = live.quotes[tk];
       const refClose = prev?.refClose || parseNum(bars[0].open) || livePx;
@@ -228,19 +222,13 @@ async function fetchLiveQuotes(D, live) {
       const dayChgPct = refClose ? Number(((dayChg / refClose) * 100).toFixed(2)) : 0;
       const openNow = isKrxOpenNow();
       live.quotes[tk] = {
-        ticker: tk,
-        ccy: "KRW",
-        exchange: "KRX",
-        livePrice: Math.round(livePx),
-        regClose: Math.round(livePx),
-        refClose: Math.round(refClose),
-        dayChg,
-        dayChgPct,
+        ticker: tk, ccy: "KRW", exchange: "KRX",
+        livePrice: Math.round(livePx), regClose: Math.round(livePx), refClose: Math.round(refClose),
+        dayChg, dayChgPct,
         marketLabel: openNow ? "정규장" : "정규장 마감",
         statusDetail: openNow ? "정규장 진행 중" : "정규장 마감",
         source: "live",
       };
-      // 1D 차트 캐시도 함께 채움
       live.charts[tk + ":1d"] = buildChartFromCnbcBars(bars, "1d", false, refClose, live.quotes[tk]);
       liveHits++;
     } catch {}
@@ -250,7 +238,7 @@ async function fetchLiveQuotes(D, live) {
   live.liveCount = liveHits;
   if (liveHits > 0) {
     live.status = "live";
-    live.updatedLabel = fmtKstHM(Date.now()) + " KST";
+    live.updatedLabel = fmtKstStamp(Date.now());
   } else {
     live.status = "snapshot";
   }
@@ -267,46 +255,22 @@ function downsampleBars(bars, maxPts = 64) {
 
 function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
   const clean = rawBars
-    .map(b => ({
-      t: b.tradeTimeinMills || 0,
-      o: parseNum(b.open),
-      h: parseNum(b.high),
-      l: parseNum(b.low),
-      c: parseNum(b.close),
-    }))
+    .map(b => ({ t: b.tradeTimeinMills || 0, o: parseNum(b.open), h: parseNum(b.high), l: parseNum(b.low), c: parseNum(b.close) }))
     .filter(b => b.c != null && b.t > 0);
   if (!clean.length) return null;
 
-  let bars = clean;
-  let splitIdx = -1;
-  let splitLabels = null;
-
+  let bars = clean, splitIdx = -1, splitLabels = null;
   if (isUsd && period === "pre") {
-    // 주간거래(11:00-18:00 KST) + 프리마켓(18:00-23:30 KST)
-    const preBars = clean.filter(b => {
-      const p = kstParts(b.t);
-      const mins = p.h * 60 + p.min;
-      return mins >= 11 * 60 && mins <= 23 * 60 + 30;
-    });
+    const preBars = clean.filter(b => { const p = kstParts(b.t); const m = p.h * 60 + p.min; return m >= 11 * 60 && m <= 23 * 60 + 30; });
     if (preBars.length >= 4) bars = preBars;
   } else if (isUsd && period === "1d") {
-    // 정규장(23:30-06:00 KST) + 애프터마켓(06:00-10:00 KST)
-    const regPost = clean.filter(b => {
-      const p = kstParts(b.t);
-      const mins = p.h * 60 + p.min;
-      return mins >= 23 * 60 + 30 || mins <= 10 * 60;
-    });
+    const regPost = clean.filter(b => { const p = kstParts(b.t); const m = p.h * 60 + p.min; return m >= 23 * 60 + 30 || m <= 10 * 60; });
     if (regPost.length >= 4) bars = regPost;
-    else return null; // 프리마켓 중이라 1D.json에 정규장이 없으면 스냅샷/5D 사용
-  } else if (period === "1m") {
-    bars = clean.slice(-22);
-  } else if (period === "3m") {
-    bars = clean.slice(-65);
-  } else if (period === "6m") {
-    bars = clean.slice(-130);
-  } else if (period === "1y") {
-    bars = clean.slice(-252);
-  }
+    else return null;
+  } else if (period === "1m") bars = clean.slice(-22);
+  else if (period === "3m") bars = clean.slice(-65);
+  else if (period === "6m") bars = clean.slice(-130);
+  else if (period === "1y") bars = clean.slice(-252);
 
   const hi = Math.max(...bars.map(b => b.h ?? b.c));
   const lo = Math.min(...bars.map(b => b.l ?? b.c));
@@ -316,11 +280,11 @@ function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
   const sampled = downsampleBars(bars, 64);
 
   if (isUsd && period === "pre") {
-    splitIdx = sampled.findIndex(b => { const p = kstParts(b.t); return p.h >= 18; });
+    splitIdx = sampled.findIndex(b => kstParts(b.t).h >= 18);
     if (splitIdx > 0 && splitIdx < sampled.length - 1) splitLabels = ["주간거래", "프리마켓"];
     else splitIdx = -1;
   } else if (isUsd && period === "1d") {
-    splitIdx = sampled.findIndex(b => { const p = kstParts(b.t); return p.h >= 6 && p.h <= 10; });
+    splitIdx = sampled.findIndex(b => { const h = kstParts(b.t).h; return h >= 6 && h <= 10; });
     if (splitIdx > 0 && splitIdx < sampled.length - 1) splitLabels = ["정규장", "애프터마켓"];
     else splitIdx = -1;
   }
@@ -354,17 +318,7 @@ async function fetchLiveChart(D, live, ticker, isUsd, period) {
   const key = ticker + ":" + period;
   if (live.charts[key]?.live) return live.charts[key];
   const sym = isUsd ? ticker : ticker + "-KR";
-  const endpointMap = {
-    pre: "1D",
-    "1d": "1D",
-    "1w": "5D",
-    "1m": "1M",
-    "3m": "1M",
-    "6m": "1M",
-    "1y": "1Y",
-    all: "ALL",
-  };
-  const ep = endpointMap[period] || "1D";
+  const ep = { pre: "1D", "1d": "1D", "1w": "5D", "1m": "1M", "3m": "1M", "6m": "1M", "1y": "1Y", all: "ALL" }[period] || "1D";
   try {
     const j = await fetchJsonTimeout("https://ts-api.cnbc.com/harmony/app/charts/" + ep + ".json?symbol=" + encodeURIComponent(sym), 8000);
     const bars = j?.barData?.priceBars;
@@ -372,10 +326,7 @@ async function fetchLiveChart(D, live, ticker, isUsd, period) {
     const q = live.quotes[ticker];
     const refOverride = (period === "pre" || period === "1d") ? q?.refClose : null;
     const built = buildChartFromCnbcBars(bars, period, isUsd, refOverride, q);
-    if (built) {
-      live.charts[key] = built;
-      return built;
-    }
+    if (built) { live.charts[key] = built; return built; }
   } catch {}
   return null;
 }
@@ -386,6 +337,8 @@ function computeView(D, live) {
   const cashKrw = D.cash?.krw || 0;
   const cashUsd = D.cash?.usd || null;
   const cashUsdKrw = cashUsd != null ? Math.round(cashUsd * fx) : (D.cash?.usdKrw || 0);
+  const cashTotal = cashKrw + cashUsdKrw;
+  const loan = D.loan || 0;
 
   let holdingsSum = 0;
   let dayDeltaSum = 0;
@@ -416,54 +369,38 @@ function computeView(D, live) {
     return {
       ...h,
       shortName: h.shortName || h.name.replace(/s*([A-Z0-9.]+)s*$/, ""),
-      cost,
-      isUsd,
-      ticker: tk,
+      cost, isUsd, ticker: tk,
       exchange: q?.exchange || (isUsd ? "NASDAQ" : "KRX"),
       livePx: px,
       livePxKrw: isUsd ? Math.round(px * fx) : Math.round(px),
-      liveVal: val,
-      liveValUsd: valUsd,
-      livePnl: pnl,
-      livePnlUsd: pnlUsd,
-      liveRet: ret,
-      dayChgUnit,
-      dayChgPct,
-      dayChgKrw,
-      dayChgUsd,
+      liveVal: val, liveValUsd: valUsd,
+      livePnl: pnl, livePnlUsd: pnlUsd, liveRet: ret,
+      dayChgUnit, dayChgPct, dayChgKrw, dayChgUsd,
       marketLabel: q?.marketLabel || "장마감",
       statusDetail: q?.statusDetail || "장마감",
       avgNum,
     };
   });
 
-  const total = holdingsSum + cashKrw + cashUsdKrw;
+  const total = holdingsSum + cashTotal;
   const costTotal = D.hero.cost;
   const pnlTotal = total - costTotal;
   const pnlPct = costTotal ? (pnlTotal / costTotal) * 100 : 0;
   const prevTotal = total - dayDeltaSum;
   const deltaPct = prevTotal ? (dayDeltaSum / prevTotal) * 100 : 0;
+  const netAsset = total - loan;
 
-  for (const h of holdings) {
-    h.liveW = total > 0 ? (h.liveVal / total) * 100 : h.w;
-  }
+  for (const h of holdings) h.liveW = total > 0 ? (h.liveVal / total) * 100 : h.w;
 
   return {
-    fx,
-    cashKrw,
-    cashUsd,
-    cashUsdKrw,
-    total,
-    costTotal,
-    pnlTotal,
-    pnlPct,
-    dayDelta: dayDeltaSum,
-    deltaPct,
-    holdings,
+    fx, cashKrw, cashUsd, cashUsdKrw, cashTotal, loan,
+    collateralRatio: D.collateralRatio,
+    total, netAsset, costTotal, pnlTotal, pnlPct,
+    dayDelta: dayDeltaSum, deltaPct, holdings,
   };
 }
 
-// ---------- 종목 배지 SVG (민감정보 하드코딩 없이 암호화된 badge 메타데이터로 렌더) ----------
+// ---------- 종목 배지 SVG ----------
 function badgeEl(badge, large = false) {
   const b = badge || { bg: "#263047", fg: "#e8ebf2", mark: "•", kind: "mono" };
   const wrap = el("div", { class: "badge" + (large ? " lg" : ""), style: "background:" + b.bg });
@@ -473,8 +410,7 @@ function badgeEl(badge, large = false) {
   } else if (b.kind === "spacex") {
     const t = sv("text", { x: 20, y: 22.5, "text-anchor": "middle", fill: b.fg, "font-size": 6.4, "font-weight": 800, "letter-spacing": "0.6" });
     t.textContent = "SPACEX";
-    svg.append(t);
-    svg.append(sv("path", { d: "M27 17 Q32 13 35.5 12", fill: "none", stroke: "#9aa8c7", "stroke-width": 1.1 }));
+    svg.append(t, sv("path", { d: "M27 17 Q32 13 35.5 12", fill: "none", stroke: "#9aa8c7", "stroke-width": 1.1 }));
   } else if (b.kind === "sk") {
     svg.append(sv("path", { d: "M12 22 C11 14 19 10 25 14 C28 16 29 21 25 26 C21 30 13 28 12 22 Z", fill: "#ea002c" }));
     svg.append(sv("path", { d: "M20 12 C25 11 30 15 29 21 C26 18 22 17 18 19 C17 16 18 13 20 12 Z", fill: "#f58220" }));
@@ -484,10 +420,8 @@ function badgeEl(badge, large = false) {
   } else if (b.kind === "plus") {
     svg.append(sv("path", { d: "M15 13 H12 V27 H15 M25 13 H28 V27 H25", fill: "none", stroke: b.fg, "stroke-width": 2.8, "stroke-linecap": "square" }));
   } else if (b.kind === "tiger") {
-    const t1 = sv("text", { x: 20, y: 19, "text-anchor": "middle", fill: "#1d4f9f", "font-size": 8.4, "font-weight": 900 });
-    t1.textContent = "TIGER";
-    const t2 = sv("text", { x: 20, y: 28, "text-anchor": "middle", fill: "#e67e22", "font-size": 7.5, "font-weight": 800 });
-    t2.textContent = "ETF";
+    const t1 = sv("text", { x: 20, y: 19, "text-anchor": "middle", fill: "#1d4f9f", "font-size": 8.4, "font-weight": 900 }); t1.textContent = "TIGER";
+    const t2 = sv("text", { x: 20, y: 28, "text-anchor": "middle", fill: "#e67e22", "font-size": 7.5, "font-weight": 800 }); t2.textContent = "ETF";
     svg.append(t1, t2);
   } else {
     const t = sv("text", { x: 20, y: 23.5, "text-anchor": "middle", fill: b.fg, "font-size": b.mark.length > 3 ? 8.5 : 12, "font-weight": 800 });
@@ -498,93 +432,32 @@ function badgeEl(badge, large = false) {
   return wrap;
 }
 
-// ---------- 기본 블록 (파이 / 행 / 테이블 / 총자산 추이) ----------
-function pieBlock(b) {
-  const sum = b.parts.reduce((a, p) => a + p.value, 0) || 1;
-  const R = 70, W = 26, C = 2 * Math.PI * R;
-  const svg = sv("svg", { viewBox: "0 0 200 200", role: "img", "aria-label": b.label });
-  svg.append(sv("circle", { cx: 100, cy: 100, r: R, fill: "none", stroke: "rgba(255,255,255,.07)", "stroke-width": W }));
-  let off = 0;
-  b.parts.forEach((p, i) => {
-    const len = (p.value / sum) * C;
-    svg.append(sv("circle", { cx: 100, cy: 100, r: R, fill: "none", stroke: PAL[i % PAL.length], "stroke-width": W, "stroke-dasharray": Math.max(len - 1.5, 0.5) + " " + C, "stroke-dashoffset": -off, transform: "rotate(-90 100 100)" }));
-    off += len;
-  });
-  const t1 = sv("text", { x: 100, y: 94, "text-anchor": "middle", fill: "#9aa3b5", "font-size": 11 }); t1.textContent = b.label;
-  const t2 = sv("text", { x: 100, y: 114, "text-anchor": "middle", fill: "#eff2f8", "font-size": 14, "font-weight": 700 }); t2.textContent = b.total;
-  svg.append(t1, t2);
-  const legend = el("div", { class: "legend" }, b.parts.map((p, i) => el("div", { class: "li" },
-    el("span", { class: "dot", style: "background:" + PAL[i % PAL.length] }),
-    el("span", { class: "nm" }, p.label),
-    el("span", { class: "vl num" }, p.display),
-    el("span", { class: "pc num" }, (p.value / sum * 100).toFixed(2) + "%"))));
-  return el("div", { class: "card pie" }, svg, legend);
+// ---------- 공통 상단 상태 필 ----------
+function statusPillsEl(V, live) {
+  const dotCls = live.status === "live" ? "live-dot" : live.status === "loading" ? "live-dot loading" : "live-dot snap";
+  const stamp = live.status === "loading" ? "조회 중..." : (live.updatedLabel || "-");
+  return el("div", { class: "status-pills num" },
+    el("div", { class: "spill" }, el("span", { class: dotCls }), "시세 기준 ", el("b", {}, stamp)),
+    el("div", { class: "spill" }, "USD/KRW ", el("b", {}, Math.round(V.fx).toLocaleString("ko-KR") + "원"))
+  );
 }
 
-function rowsBlock(b) {
-  return el("div", { class: "card" }, b.rows.map(r => el("div", { class: "rrow" },
-    el("div", { class: "t" }, r.title),
-    el("div", { class: "m num" }, r.meta || ""),
-    el("div", { class: "d" }, r.detail || ""),
-    r.status ? el("div", { class: "s" }, el("span", { class: "pill " + (r.status.tone || "neutral") }, r.status.label)) : null)));
-}
-
-function tableBlock(b) {
-  const al = b.align || [];
-  const t = el("table", {},
-    el("thead", {}, el("tr", {}, b.columns.map((c, i) => el("th", { class: al[i] === "end" ? "end" : "" }, c)))),
-    el("tbody", {}, b.rows.map(r => el("tr", {}, r.map((c, i) => el("td", { class: (al[i] === "end" ? "end " : "") + "num" }, c))))));
-  return el("div", { class: "card tbl", style: "padding:6px 8px" }, el("div", { class: "tw" }, t));
-}
-
-function lineBlock(b) {
-  const W = 340, H = 210, L = 38, Rr = 10, T = 14, B = 26;
-  const pts = b.points, n = pts.length;
-  const lo = b.floor ?? Math.min(...pts.map(p => p.value)), hi = b.ceiling ?? Math.max(...pts.map(p => p.value));
-  const x = i => L + (n === 1 ? 0 : i * (W - L - Rr) / (n - 1));
-  const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
-  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "총자산 추이" });
-  const defs = sv("defs"); const g = sv("linearGradient", { id: "lg", x1: 0, y1: 0, x2: 0, y2: 1 });
-  g.append(sv("stop", { offset: "0%", "stop-color": "#6ea8ff", "stop-opacity": ".35" }), sv("stop", { offset: "100%", "stop-color": "#6ea8ff", "stop-opacity": "0" }));
-  defs.append(g); svg.append(defs);
-  for (let k = 0; k <= 4; k++) {
-    const v = lo + (hi - lo) * k / 4, yy = y(v);
-    svg.append(sv("line", { x1: L, x2: W - Rr, y1: yy, y2: yy, stroke: "rgba(255,255,255,.07)", "stroke-width": 1 }));
-    const t = sv("text", { x: L - 6, y: yy + 3.5, "text-anchor": "end", fill: "#727d96", "font-size": 10 }); t.textContent = Math.round(v); svg.append(t);
-  }
-  const d = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.value).toFixed(1)).join(" ");
-  svg.append(sv("path", { d: d + " L" + x(n - 1) + " " + (H - B) + " L" + x(0) + " " + (H - B) + " Z", fill: "url(#lg)" }));
-  svg.append(sv("path", { d, fill: "none", stroke: "#6ea8ff", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-  let lastX = -99; pts.forEach((p, i) => { if (p.label && (i === n - 1 || x(i) - lastX > 40) && (i === n - 1 ? x(i) - lastX > 28 || lastX < 0 : true)) { lastX = x(i); const t = sv("text", { x: x(i), y: H - 8, "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle", fill: "#727d96", "font-size": 10 }); t.textContent = p.label; svg.append(t); } });
-  svg.append(sv("circle", { cx: x(n - 1), cy: y(pts[n - 1].value), r: 3.5, fill: "#6ea8ff" }));
-  const cur = sv("line", { y1: T, y2: H - B, stroke: "#9aa3b5", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" }); svg.append(cur);
-  const tip = el("div", { class: "tip num" });
-  const wrap = el("div", { class: "chart" }, svg, tip);
-  const days = b.days && b.days.length === n ? b.days : pts.map(p => p.label);
-  const move = ev => {
-    const r = svg.getBoundingClientRect();
-    const px = (ev.clientX - r.left) / r.width * W;
-    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / ((W - L - Rr) / Math.max(1, n - 1)))));
-    cur.setAttribute("x1", x(i)); cur.setAttribute("x2", x(i)); cur.setAttribute("visibility", "visible");
-    tip.style.display = "block"; tip.textContent = (days[i] || "") + "  " + pts[i].value.toFixed(2) + " " + (b.unit || "");
+// ---------- 중앙 플로팅 글래스 팝업 공통 래퍼 ----------
+function mountFloatingModal(contentNodes, onCloseCb) {
+  const close = () => {
+    bg.remove();
+    document.removeEventListener("keydown", onKey);
+    if (onCloseCb) onCloseCb();
   };
-  svg.addEventListener("pointerdown", move);
-  svg.addEventListener("pointermove", ev => { if (ev.buttons || ev.pointerType === "touch") move(ev); });
-  return el("div", { class: "card", style: "padding:12px 10px 8px" }, b.unit ? el("div", { class: "unit" }, "단위 " + b.unit) : null, wrap);
+  const onKey = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  const modal = el("div", { class: "modal", onclick: e => e.stopPropagation() }, ...contentNodes(close));
+  const bg = el("div", { class: "modal-bg", onclick: close }, modal);
+  document.body.append(bg);
+  return close;
 }
 
-function heroBlock(D, V, live) {
-  const cap = "원금 " + won(V.costTotal) + " · USD/KRW " + V.fx.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + "원 · " + (live.status === "live" ? "실시간 " + live.updatedLabel : "스냅샷 " + live.updatedLabel);
-  return el("div", { class: "card hero" },
-    el("div", { class: "lab" }, D.hero.label),
-    el("div", { class: "big num" }, won(V.total)),
-    el("div", { class: "chips num" },
-      el("span", {}, "총손익 ", el("b", { class: dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + pct(V.pnlPct) + ")")),
-      el("span", {}, "전일 대비 ", el("b", { class: dir(V.dayDelta) }, sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")"))),
-    el("div", { class: "cap num" }, cap));
-}
-
-// ---------- 종목 상세 차트 모달 (첨부 스크린샷 2~6 동일 구성) ----------
+// ---------- 종목 상세 차트 팝업 (첨부 a02749a2 동일 구성) ----------
 const PERIOD_META = {
   pre: { label: "☀", refText: "전일 종가 대비", sun: true },
   "1d": { label: "1일", refText: "전일 종가 대비" },
@@ -600,10 +473,6 @@ function openHoldingModal(h, D, V, live) {
   const periods = h.isUsd ? ["pre", "1d", "1w", "1m", "3m", "6m", "1y", "all"] : ["1d", "1w", "1m", "3m", "6m", "1y", "all"];
   let curP = h.isUsd && (h.marketLabel === "프리마켓" || h.marketLabel === "주간거래") ? "pre" : "1d";
   let alive = true;
-
-  const close = () => { alive = false; bg.remove(); document.removeEventListener("keydown", onKey); };
-  const onKey = e => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
 
   const priceRow = el("div", { class: "m-price-row num" });
   const chgRow = el("div", { class: "m-chg-row num" });
@@ -628,9 +497,7 @@ function openHoldingModal(h, D, V, live) {
       el("span", { class: "m-price" }, fmtPx(val)),
       h.isUsd ? el("span", { class: "m-krw" }, "약 " + won(val * V.fx)) : null
     );
-    const refLabel = hoverIdx >= 0
-      ? (ch.labels[hoverIdx] || "") + " · " + PERIOD_META[curP].refText
-      : PERIOD_META[curP].refText;
+    const refLabel = hoverIdx >= 0 ? (ch.labels[hoverIdx] || "") + " · " + PERIOD_META[curP].refText : PERIOD_META[curP].refText;
     chgRow.replaceChildren(
       el("span", { class: cls }, arrow + fmtChg(diff) + " (" + pct(diffPct) + ")"),
       el("span", { class: "m-chg-ref" }, refLabel)
@@ -643,15 +510,9 @@ function openHoldingModal(h, D, V, live) {
       statusEl.style.display = "";
       const parts = ch.status.split(" · ");
       statusEl.replaceChildren(el("b", {}, parts[0]), parts.length > 1 ? " · " + parts.slice(1).join(" · ") : "");
-    } else {
-      statusEl.style.display = "none";
-    }
-    if (ch.hours) {
-      hoursEl.style.display = "";
-      hoursEl.textContent = ch.hours;
-    } else {
-      hoursEl.style.display = "none";
-    }
+    } else statusEl.style.display = "none";
+    if (ch.hours) { hoursEl.style.display = ""; hoursEl.textContent = ch.hours; }
+    else hoursEl.style.display = "none";
   }
 
   function renderChart(ch, loading = false) {
@@ -666,38 +527,27 @@ function openHoldingModal(h, D, V, live) {
     const vals = ch.values, n = vals.length;
     const useAvgRef = ["1m", "3m", "6m", "1y", "all"].includes(curP) && h.avgNum != null;
     const refVal = useAvgRef ? h.avgNum : (ch.ref ?? vals[0]);
-    const refCaption = useAvgRef
-      ? "평균단가 " + fmtPx(refVal)
-      : (curP === "1w" ? "1주 전 종가 " : "전일 종가 ") + fmtPx(refVal);
+    const refCaption = useAvgRef ? "평균단가 " + fmtPx(refVal) : (curP === "1w" ? "1주 전 종가 " : "전일 종가 ") + fmtPx(refVal);
 
     let minV = Math.min(...vals), maxV = Math.max(...vals);
-    if (refVal >= minV * 0.88 && refVal <= maxV * 1.12) {
-      minV = Math.min(minV, refVal);
-      maxV = Math.max(maxV, refVal);
-    }
+    if (refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
     const pad = (maxV - minV) * 0.1 || (maxV * 0.01) || 1;
     const lo = minV - pad, hi = maxV + pad;
-
     const x = i => L + (i * (W - L - R)) / Math.max(1, n - 1);
     const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
     const isUp = ch.chg >= 0;
-    const strokeCol = isUp ? "#e9635a" : "#5a95ff";
+    const strokeCol = isUp ? "#e9635a" : "#5d98ff";
     const gid = "cg_" + Math.random().toString(36).slice(2, 7);
 
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H });
     const defs = sv("defs");
     const grad = sv("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
-    grad.append(
-      sv("stop", { offset: "0%", "stop-color": strokeCol, "stop-opacity": ".36" }),
-      sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" })
-    );
-    defs.append(grad);
-    svg.append(defs);
+    grad.append(sv("stop", { offset: "0%", "stop-color": strokeCol, "stop-opacity": ".36" }), sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" }));
+    defs.append(grad); svg.append(defs);
 
-    // 연장거래 음영 구분 (☀ 주간거래|프리마켓, 1일 정규장|애프터마켓)
     if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
       const sx = x(ch.splitIdx);
-      svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.04)" }));
+      svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.045)" }));
       svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "rgba(255,255,255,.1)", "stroke-width": 1 }));
       if (ch.splitLabels) {
         if (curP === "pre") {
@@ -711,7 +561,6 @@ function openHoldingModal(h, D, V, live) {
       }
     }
 
-    // 기준선 점선
     if (refVal >= lo && refVal <= hi) {
       const ry = y(refVal);
       svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "rgba(255,255,255,.22)", "stroke-width": 1, "stroke-dasharray": "2.5 2.5" }));
@@ -720,15 +569,11 @@ function openHoldingModal(h, D, V, live) {
       svg.append(rt);
     }
 
-    // 영역 & 라인
     const pathD = vals.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
     svg.append(sv("path", { d: pathD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + gid + ")" }));
     svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-
-    // 끝점 마커 (스크린샷과 동일한 빈 원)
     svg.append(sv("circle", { cx: x(n - 1), cy: y(vals[n - 1]), r: 3.8, fill: "#1a2030", stroke: strokeCol, "stroke-width": 2 }));
 
-    // X축 라벨 (3~5개 균등 배치)
     const tickCount = curP === "1w" ? Math.min(5, n) : 3;
     for (let k = 0; k < tickCount; k++) {
       const idx = Math.round((k * (n - 1)) / Math.max(1, tickCount - 1));
@@ -738,7 +583,6 @@ function openHoldingModal(h, D, V, live) {
       svg.append(xt);
     }
 
-    // 크로스헤어 (터치 드래그 / 데스크톱 호버)
     const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "rgba(255,255,255,.45)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
     const crossDot = sv("circle", { r: 4.5, fill: strokeCol, stroke: "#ffffff", "stroke-width": 1.8, visibility: "hidden" });
     svg.append(crossLine, crossDot);
@@ -747,19 +591,11 @@ function openHoldingModal(h, D, V, live) {
       const rect = svg.getBoundingClientRect();
       const px = ((ev.clientX - rect.left) / rect.width) * W;
       const idx = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
-      crossLine.setAttribute("x1", x(idx));
-      crossLine.setAttribute("x2", x(idx));
-      crossLine.setAttribute("visibility", "visible");
-      crossDot.setAttribute("cx", x(idx));
-      crossDot.setAttribute("cy", y(vals[idx]));
-      crossDot.setAttribute("visibility", "visible");
+      crossLine.setAttribute("x1", x(idx)); crossLine.setAttribute("x2", x(idx)); crossLine.setAttribute("visibility", "visible");
+      crossDot.setAttribute("cx", x(idx)); crossDot.setAttribute("cy", y(vals[idx])); crossDot.setAttribute("visibility", "visible");
       updateHeader(ch, idx);
     };
-    const clearScrub = () => {
-      crossLine.setAttribute("visibility", "hidden");
-      crossDot.setAttribute("visibility", "hidden");
-      updateHeader(ch, -1);
-    };
+    const clearScrub = () => { crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
     svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); scrub(e); });
     svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) scrub(e); });
     svg.addEventListener("pointerup", clearScrub);
@@ -773,7 +609,6 @@ function openHoldingModal(h, D, V, live) {
   function getSnapshotChart(p) {
     const snap = D.liveSnapshot?.tickers?.[h.ticker]?.charts?.[p];
     if (!snap) return null;
-    // 스냅샷에 연장거래 splitIdx 자동 보강
     let splitIdx = -1, splitLabels = null;
     if (h.isUsd && p === "pre" && snap.labels) {
       splitIdx = snap.labels.findIndex(l => /^1[89]:|^2[0-3]:/.test(l));
@@ -787,7 +622,10 @@ function openHoldingModal(h, D, V, live) {
 
   async function selectPeriod(p) {
     curP = p;
-    drawPeriodBar();
+    pbar.replaceChildren(...periods.map(pk => {
+      const m = PERIOD_META[pk];
+      return el("button", { class: (m.sun ? "sun " : "") + (curP === pk ? "on" : ""), onclick: () => selectPeriod(pk) }, m.label);
+    }));
     const cached = live.charts[h.ticker + ":" + p] || getSnapshotChart(p);
     renderChart(cached, !cached?.live);
     if (!cached?.live) {
@@ -797,17 +635,6 @@ function openHoldingModal(h, D, V, live) {
     }
   }
 
-  function drawPeriodBar() {
-    pbar.replaceChildren(...periods.map(p => {
-      const m = PERIOD_META[p];
-      return el("button", {
-        class: (m.sun ? "sun " : "") + (curP === p ? "on" : ""),
-        onclick: () => selectPeriod(p),
-      }, m.label);
-    }));
-  }
-
-  // 하단 보유 상세 정보 (스크린샷 6 동일 구성)
   const kvRows = [
     ["시세 구분", h.marketLabel],
     ["전일대비", el("span", { class: dir(h.dayChgPct) }, pct(h.dayChgPct))],
@@ -819,7 +646,7 @@ function openHoldingModal(h, D, V, live) {
     ["계좌", h.acct],
   ];
 
-  const modal = el("div", { class: "modal", onclick: e => e.stopPropagation() },
+  mountFloatingModal(close => [
     el("div", { class: "m-head" },
       el("div", { class: "m-head-l" },
         badgeEl(h.badge, true),
@@ -830,42 +657,398 @@ function openHoldingModal(h, D, V, live) {
       ),
       el("button", { class: "m-close", "aria-label": "닫기", onclick: close }, "×")
     ),
-    priceRow,
-    chgRow,
-    hlRow,
-    statusEl,
-    hoursEl,
-    chartWrap,
-    pbar,
+    priceRow, chgRow, hlRow, statusEl, hoursEl, chartWrap, pbar,
     el("div", { class: "mkv num" }, kvRows.map(([k, v]) =>
       el("div", { class: "mkv-row" }, el("div", { class: "mkv-k" }, k), el("div", { class: "mkv-v" }, v))
     ))
-  );
+  ], () => { alive = false; });
 
-  const bg = el("div", { class: "modal-bg", onclick: close }, modal);
-  document.body.append(bg);
   selectPeriod(curP);
 }
 
-// ---------- 종목 탭 (첨부 스크린샷 1 동일 구성) ----------
+// ---------- 구성 상세 팝업 (첨부 80c82804 동일 구성 — 종목 클릭 시 차트 팝업으로 전환) ----------
+function openGroupModal(group, D, V, live) {
+  mountFloatingModal(close => [
+    el("div", { class: "m-head" },
+      el("div", { class: "m-title" }, group.label),
+      el("button", { class: "m-close", "aria-label": "닫기", onclick: close }, "×")
+    ),
+    el("div", { class: "m-group-sum num" },
+      el("span", {}, won(group.val)),
+      group.ret != null ? el("span", { class: dir(group.pnl) }, pct(group.ret)) : null
+    ),
+    el("div", { class: "hlist" },
+      group.items.map(item => {
+        if (item.isCash) {
+          return el("div", { class: "hrow", style: "cursor:default" },
+            el("div", { class: "l" },
+              badgeEl({ bg: item.bg, fg: "#eff2f8", mark: item.mark, kind: "mono" }),
+              el("div", { class: "info" },
+                el("div", { class: "nm" }, item.nm),
+                el("div", { class: "qty num" }, item.sub)
+              )
+            ),
+            el("div", { class: "r num" }, el("div", { class: "v" }, won(item.val)))
+          );
+        }
+        const h = item;
+        return el("div", {
+          class: "hrow",
+          onclick: () => { close(); openHoldingModal(h, D, V, live); },
+        },
+          el("div", { class: "l" },
+            badgeEl(h.badge),
+            el("div", { class: "info" },
+              el("div", { class: "nm" }, h.shortName),
+              el("div", { class: "qty num" }, (h.extra?.qty || 0).toLocaleString("ko-KR") + "주")
+            )
+          ),
+          el("div", { class: "r num" },
+            el("div", { class: "v" }, won(h.liveVal)),
+            el("div", { class: "p " + dir(h.livePnl) }, sgn(h.livePnl) + " (" + absPct(h.liveRet) + ")"),
+            el("div", { class: "d " + dir(h.dayChgPct) }, "전일 " + sgn(h.dayChgKrw) + " (" + pct(h.dayChgPct) + ")")
+          )
+        );
+      })
+    )
+  ]);
+}
+
+// ---------- 1. 요약 탭 (첨부 253a5d53) ----------
+function summaryTabView(D, V, live) {
+  const ratio = V.collateralRatio;
+  const barPct = ratio != null ? Math.min(100, Math.max(8, (ratio / 300) * 100)) : 70;
+  return el("div", {},
+    statusPillsEl(V, live),
+    el("div", { class: "card" },
+      el("div", { class: "net-label" }, "순자산"),
+      el("div", { class: "net-val num" }, Math.round(V.netAsset).toLocaleString("ko-KR"), el("span", { class: "unit-w" }, "원")),
+      el("div", { class: "kpi-grid num" },
+        el("div", { class: "kpi-card" },
+          el("div", { class: "kpi-k" }, "총 평가액"),
+          el("div", { class: "kpi-v" }, shortWon(V.total)),
+          el("div", { class: "kpi-s" }, won(V.total))
+        ),
+        el("div", { class: "kpi-card" },
+          el("div", { class: "kpi-k" }, "총 매입금액"),
+          el("div", { class: "kpi-v" }, shortWon(V.costTotal)),
+          el("div", { class: "kpi-s" }, won(V.costTotal))
+        ),
+        el("div", { class: "kpi-card" },
+          el("div", { class: "kpi-k" }, "총 손익"),
+          el("div", { class: "kpi-v " + dir(V.pnlTotal) }, shortWon(V.pnlTotal)),
+          el("div", { class: "kpi-s" }, sgn(V.pnlTotal) + " · " + pct(V.pnlPct))
+        ),
+        el("div", { class: "kpi-card" },
+          el("div", { class: "kpi-k" }, "주식담보대출"),
+          el("div", { class: "kpi-v" }, shortWon(V.loan)),
+          el("div", { class: "kpi-s" }, won(V.loan))
+        )
+      ),
+      el("div", { class: "delta-card num" },
+        el("div", { class: "delta-k" }, "전일 대비"),
+        el("div", { class: "delta-v " + dir(V.dayDelta) },
+          el("span", {}, sgn(V.dayDelta)),
+          el("span", { class: "dp" }, pct(V.deltaPct))
+        )
+      ),
+      ratio != null ? el("div", { class: "coll-wrap num" },
+        el("div", { class: "coll-head" },
+          el("span", {}, "담보비율 (NH 일반)"),
+          el("b", {}, ratio.toFixed(2) + "%")
+        ),
+        el("div", { class: "coll-track" }, el("div", { class: "coll-fill", style: "width:" + barPct.toFixed(1) + "%" }))
+      ) : null
+    )
+  );
+}
+
+// ---------- 2. 추이 탭 (첨부 4edf9561 & f9c07c18) ----------
+let trMode = "daily"; // "monthly" | "daily"
+let trRange = "1m";   // "1m" | "3m" | "6m" | "all"
+let trSelIdx = -1;
+
+function buildTrendPoints(D, V) {
+  const base = Array.isArray(D.trendDaily) ? D.trendDaily.map(x => ({ ...x })) : [];
+  const todayIso = fmtKstISO(Date.now());
+  const last = base[base.length - 1];
+  if (!last || last.dt < todayIso) {
+    base.push({ dt: todayIso, ev: Math.round(V.total), cost: Math.round(V.costTotal) });
+  } else {
+    last.ev = Math.round(V.total);
+    last.cost = Math.round(V.costTotal);
+  }
+  return base;
+}
+
+function trendTabView(D, V, live) {
+  const allDaily = buildTrendPoints(D, V);
+  const wrap = el("div", {});
+  const card = el("div", { class: "card" });
+  wrap.append(statusPillsEl(V, live), card);
+
+  function getSeries() {
+    if (trMode === "monthly") {
+      const byM = new Map();
+      for (const p of allDaily) byM.set(p.dt.slice(0, 7), p);
+      return [...byM.entries()].map(([ym, p]) => {
+        const mNum = Number(ym.slice(5, 7));
+        return { key: ym, title: mNum + "월 투자", xLab: String(mNum), compName: mNum + "월", ev: p.ev, cost: p.cost };
+      });
+    }
+    const maxDays = { "1m": 22, "3m": 65, "6m": 130, all: 9999 }[trRange] || 22;
+    const sliced = allDaily.slice(-maxDays);
+    return sliced.map(p => {
+      const m = Number(p.dt.slice(5, 7)), day = Number(p.dt.slice(8, 10));
+      return { key: p.dt, title: m + "월 " + day + "일 투자", xLab: m + "/" + day, compName: m + "월 " + day + "일", ev: p.ev, cost: p.cost };
+    });
+  }
+
+  function draw() {
+    const pts = getSeries();
+    if (!pts.length) { card.replaceChildren(el("div", { style: "color:var(--tx3);text-align:center;padding:30px" }, "추이 데이터 없음")); return; }
+    if (trSelIdx < 0 || trSelIdx >= pts.length) trSelIdx = pts.length - 1;
+    const cur = pts[trSelIdx];
+    const prev = trSelIdx > 0 ? pts[trSelIdx - 1] : null;
+
+    const evDiff = prev ? cur.ev - prev.ev : 0;
+    const evPct = prev && prev.ev ? (evDiff / prev.ev) * 100 : 0;
+    const coDiff = prev ? cur.cost - prev.cost : 0;
+    const coPct = prev && prev.cost ? (coDiff / prev.cost) * 100 : 0;
+
+    // Dual-line SVG Chart
+    const W = 360, H = 185, L = 40, R = 14, T = 14, B = 28;
+    const n = pts.length;
+    const allV = pts.flatMap(p => [p.ev, p.cost]);
+    const minV = Math.min(...allV), maxV = Math.max(...allV);
+    const pad = (maxV - minV) * 0.12 || (maxV * 0.02) || 1e7;
+    const lo = minV - pad, hi = maxV + pad;
+    const x = i => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
+    const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+
+    const svg = sv("svg", { viewBox: "0 0 " + W + " " + H });
+    const defs = sv("defs");
+    const g = sv("linearGradient", { id: "trg", x1: 0, y1: 0, x2: 0, y2: 1 });
+    g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", "stop-opacity": ".32" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
+    defs.append(g); svg.append(defs);
+
+    // Top/bottom gridlines + Y labels
+    for (const [yy, txt, sub] of [[T, shortEok(hi), "(원)"], [H - B, shortEok(lo), null]]) {
+      svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "rgba(255,255,255,.08)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
+      const t = sv("text", { x: L - 6, y: yy + 3, "text-anchor": "end", fill: "#7a859e", "font-size": 9 });
+      t.textContent = txt; svg.append(t);
+      if (sub) {
+        const ts = sv("text", { x: L - 6, y: yy + 13, "text-anchor": "end", fill: "#5f6a82", "font-size": 8 });
+        ts.textContent = sub; svg.append(ts);
+      }
+    }
+
+    // Paths
+    const coD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.cost).toFixed(1)).join(" ");
+    const evD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.ev).toFixed(1)).join(" ");
+    if (n > 1) {
+      svg.append(sv("path", { d: evD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#trg)" }));
+      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    }
+
+    // Selected vertical dashed line + circles
+    const sx = x(trSelIdx);
+    svg.append(sv("line", { x1: sx, x2: sx, y1: T, y2: H - B, stroke: "rgba(255,255,255,.22)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 3.6, fill: "#171d2b", stroke: "#9aa4b8", "stroke-width": 2 }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 4, fill: "#171d2b", stroke: "#ebc258", "stroke-width": 2.2 }));
+
+    // X-axis ticks + active white pill
+    const maxTicks = trMode === "monthly" ? n : Math.min(6, n);
+    const tickSet = new Set();
+    for (let k = 0; k < maxTicks; k++) tickSet.add(Math.round((k * (n - 1)) / Math.max(1, maxTicks - 1)));
+    tickSet.add(trSelIdx);
+    for (const idx of tickSet) {
+      const tx = x(idx);
+      if (idx === trSelIdx) {
+        const lbl = pts[idx].xLab;
+        const pw = Math.max(22, lbl.length * 6.5 + 10);
+        const rx = Math.max(L, Math.min(W - R - pw, tx - pw / 2));
+        svg.append(sv("rect", { x: rx, y: H - 20, width: pw, height: 16, rx: 8, fill: "#f0f3fa" }));
+        const t = sv("text", { x: rx + pw / 2, y: H - 9, "text-anchor": "middle", fill: "#111520", "font-size": 9, "font-weight": 800 });
+        t.textContent = lbl; svg.append(t);
+      } else {
+        // Avoid overlapping active pill
+        if (Math.abs(tx - sx) < 26) continue;
+        const t = sv("text", { x: tx, y: H - 9, "text-anchor": "middle", fill: "#727d96", "font-size": 9 });
+        t.textContent = pts[idx].xLab; svg.append(t);
+      }
+    }
+
+    const pick = ev => {
+      const rect = svg.getBoundingClientRect();
+      const px = ((ev.clientX - rect.left) / rect.width) * W;
+      const ni = Math.max(0, Math.min(n - 1, Math.round(((px - L) / Math.max(1, W - L - R)) * (n - 1))));
+      if (ni !== trSelIdx) { trSelIdx = ni; draw(); }
+    };
+    svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); pick(e); });
+    svg.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") pick(e); });
+
+    const chartBox = el("div", { class: "tr-chart-wrap" }, svg);
+
+    card.replaceChildren(
+      el("div", { class: "tr-head" },
+        el("div", { class: "tr-nav" },
+          el("button", { disabled: trSelIdx <= 0, "aria-label": "이전", onclick: () => { if (trSelIdx > 0) { trSelIdx--; draw(); } } }, "‹"),
+          el("span", { class: "tr-title" }, cur.title),
+          el("button", { disabled: trSelIdx >= n - 1, "aria-label": "다음", onclick: () => { if (trSelIdx < n - 1) { trSelIdx++; draw(); } } }, "›")
+        ),
+        el("div", { class: "seg-pill" },
+          [["monthly", "월"], ["daily", "일"]].map(([k, lb]) =>
+            el("button", { class: trMode === k ? "on" : "", onclick: () => { trMode = k; trSelIdx = -1; draw(); } }, lb)
+          )
+        )
+      ),
+      el("div", { class: "tr-metric num" },
+        el("div", { class: "tr-ml" }, el("span", { class: "tr-dot ev" }), "평가금"),
+        el("div", { class: "tr-mr" },
+          el("div", { class: "tr-mv" }, won(cur.ev)),
+          prev ? el("div", { class: "tr-md " + dir(evDiff) }, prev.compName + "보다 " + sgn(evDiff) + "(" + pct(evPct) + ")") : null
+        )
+      ),
+      el("div", { class: "tr-metric num" },
+        el("div", { class: "tr-ml" }, el("span", { class: "tr-dot co" }), "원금"),
+        el("div", { class: "tr-mr" },
+          el("div", { class: "tr-mv" }, won(cur.cost)),
+          prev ? el("div", { class: "tr-md " + dir(coDiff) }, prev.compName + "보다 " + sgn(coDiff) + "(" + pct(coPct) + ")") : null
+        )
+      ),
+      chartBox,
+      trMode === "daily" ? el("div", { class: "tr-pbar" },
+        [["1m", "1개월"], ["3m", "3개월"], ["6m", "6개월"], ["all", "전체"]].map(([k, lb]) =>
+          el("button", { class: trRange === k ? "on" : "", onclick: () => { trRange = k; trSelIdx = -1; draw(); } }, lb)
+        )
+      ) : null
+    );
+  }
+
+  draw();
+  return wrap;
+}
+
+// ---------- 3. 구성 탭 (첨부 9e2e6bb8 & 80c82804) ----------
+let mixMode = "cat"; // "cat" | "acct"
+const MIX_COLS = ["#5b8def", "#49b97e", "#9d68e8", "#9aa3b5", "#f5b84a", "#ff7aa8"];
+
+function mixTabView(D, V, live) {
+  const wrap = el("div", {});
+  const card = el("div", { class: "card" });
+  wrap.append(statusPillsEl(V, live), card);
+
+  function buildGroups() {
+    const cashItems = [
+      { isCash: true, nm: "원화 현금", sub: "KRW 예수금·CMA", val: V.cashKrw, mark: "₩", bg: "#20304f" },
+      { isCash: true, nm: "외화 현금", sub: V.cashUsd != null ? usd(V.cashUsd) + " · 환율 " + Math.round(V.fx).toLocaleString("ko-KR") + "원" : "USD 예수금", val: V.cashUsdKrw, mark: "$", bg: "#1c3b34" },
+    ];
+    if (mixMode === "cat") {
+      const defs = [
+        ["해외주식", V.holdings.filter(h => h.cat === "us"), "#5b8def"],
+        ["국내주식", V.holdings.filter(h => h.cat === "kr"), "#49b97e"],
+        ["ETF", V.holdings.filter(h => h.cat === "etf"), "#9d68e8"],
+      ];
+      const out = defs.map(([label, items, color]) => {
+        const val = items.reduce((a, h) => a + h.liveVal, 0);
+        const cost = items.reduce((a, h) => a + h.cost, 0);
+        const pnl = val - cost;
+        const ret = cost > 0 ? (pnl / cost) * 100 : 0;
+        const day = items.reduce((a, h) => a + h.dayChgKrw, 0);
+        const dayPct = (val - day) > 0 ? (day / (val - day)) * 100 : 0;
+        return { label, color, val, pnl, ret, day, dayPct, w: V.total ? (val / V.total) * 100 : 0, items };
+      }).filter(g => g.val > 0);
+      out.push({
+        label: "현금성자산", color: "#9aa3b5", val: V.cashTotal,
+        pnl: 0, ret: 0, day: 0, dayPct: 0,
+        w: V.total ? (V.cashTotal / V.total) * 100 : 0,
+        items: cashItems,
+      });
+      return out;
+    }
+
+    // 계좌별 그룹
+    const byAcct = new Map();
+    for (const h of V.holdings) {
+      if (!byAcct.has(h.acct)) byAcct.set(h.acct, []);
+      byAcct.get(h.acct).push(h);
+    }
+    const groups = [...byAcct.entries()].map(([acct, items], idx) => {
+      const val = items.reduce((a, h) => a + h.liveVal, 0);
+      const cost = items.reduce((a, h) => a + h.cost, 0);
+      const pnl = val - cost;
+      const ret = cost > 0 ? (pnl / cost) * 100 : 0;
+      const day = items.reduce((a, h) => a + h.dayChgKrw, 0);
+      const dayPct = (val - day) > 0 ? (day / (val - day)) * 100 : 0;
+      return { label: acct, color: MIX_COLS[idx % MIX_COLS.length], val, pnl, ret, day, dayPct, w: V.total ? (val / V.total) * 100 : 0, items };
+    }).sort((a, b) => b.val - a.val);
+    if (V.cashTotal > 0) {
+      groups.push({
+        label: "현금성자산", color: "#9aa3b5", val: V.cashTotal,
+        pnl: 0, ret: 0, day: 0, dayPct: 0,
+        w: V.total ? (V.cashTotal / V.total) * 100 : 0,
+        items: cashItems,
+      });
+    }
+    return groups;
+  }
+
+  function draw() {
+    const groups = buildGroups();
+    card.replaceChildren(
+      el("div", { class: "mix-head num" },
+        el("h2", {}, "총 투자 자산"),
+        el("div", { class: "mix-tot" }, "총 평가액", el("b", {}, won(V.total)))
+      ),
+      el("div", { class: "seg-full" },
+        [["cat", "항목"], ["acct", "계좌"]].map(([k, lb]) =>
+          el("button", { class: mixMode === k ? "on" : "", onclick: () => { mixMode = k; draw(); } }, lb)
+        )
+      ),
+      el("div", { class: "sbar" },
+        groups.map(g => el("div", { class: "sbar-seg", style: "width:" + g.w.toFixed(2) + "%;background:" + g.color }))
+      ),
+      el("div", {},
+        groups.map(g =>
+          el("div", { class: "mix-row", onclick: () => openGroupModal(g, D, V, live) },
+            el("div", { class: "mix-row-l" },
+              el("div", { class: "mix-bar", style: "background:" + g.color }),
+              el("div", {},
+                el("div", { class: "mix-nm" }, g.label),
+                el("div", { class: "mix-wt num" }, g.w.toFixed(1) + "%")
+              )
+            ),
+            el("div", { class: "mix-row-r num" },
+              el("div", {},
+                el("div", { class: "mix-val" }, won(g.val)),
+                el("div", { class: "mix-pnl " + dir(g.pnl) }, sgn(g.pnl) + " (" + absPct(g.ret) + ")"),
+                el("div", { class: "mix-day " + dir(g.day) }, "전일 " + sgn(g.day) + " (" + pct(g.dayPct) + ")")
+              ),
+              el("span", { class: "mix-chev" }, "›")
+            )
+          )
+        )
+      )
+    );
+  }
+
+  draw();
+  return wrap;
+}
+
+// ---------- 4. 종목 탭 (첨부 4dea13e9) ----------
 let hFilter = "all";
 let showUnitPx = false;
 let showUsd = false;
 
 function holdingsTabView(D, V, live) {
-  const wrap = el("div", {});
-  const filters = [
-    ["all", "전체"],
-    ["kr", "국내주식"],
-    ["us", "해외주식"],
-    ["etf", "ETF"],
-    ["cash", "현금성자산"],
-  ];
-
+  const card = el("div", { class: "card" });
+  const filters = [["all", "전체"], ["kr", "국내주식"], ["us", "해외주식"], ["etf", "ETF"], ["cash", "현금성자산"]];
   const fpills = el("div", { class: "fpills" });
   const body = el("div", {});
 
-  // 동일 티커가 여러 계좌에 있는 경우 계좌 태그 표시
   const tickerCounts = {};
   for (const h of V.holdings) tickerCounts[h.ticker] = (tickerCounts[h.ticker] || 0) + 1;
 
@@ -885,10 +1068,7 @@ function holdingsTabView(D, V, live) {
       el("div", { class: "l" },
         badgeEl(h.badge),
         el("div", { class: "info" },
-          el("div", { class: "nm" },
-            h.shortName,
-            tickerCounts[h.ticker] > 1 ? el("span", { class: "acct-tag" }, h.acct) : null
-          ),
+          el("div", { class: "nm" }, h.shortName, tickerCounts[h.ticker] > 1 ? el("span", { class: "acct-tag" }, h.acct) : null),
           el("div", { class: "qty num" }, (h.extra?.qty || 0).toLocaleString("ko-KR") + "주")
         )
       ),
@@ -903,18 +1083,15 @@ function holdingsTabView(D, V, live) {
   function renderCashGroup() {
     const rows = [
       { nm: "원화 현금", sub: "KRW 예수금·CMA", val: won(V.cashKrw), mark: "₩", bg: "#20304f" },
-      { nm: "외화 현금", sub: V.cashUsd != null ? usd(V.cashUsd) + " · 환율 " + V.fx.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + "원" : "USD 예수금", val: showUsd && V.cashUsd != null ? usd(V.cashUsd) : won(V.cashUsdKrw), mark: "$", bg: "#1c3b34" },
+      { nm: "외화 현금", sub: V.cashUsd != null ? usd(V.cashUsd) + " · 환율 " + Math.round(V.fx).toLocaleString("ko-KR") + "원" : "USD 예수금", val: showUsd && V.cashUsd != null ? usd(V.cashUsd) : won(V.cashUsdKrw), mark: "$", bg: "#1c3b34" },
     ];
     return el("div", { class: "hgroup" },
       el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "현금성자산")),
-      el("div", { class: "card hl" }, rows.map(c =>
+      el("div", { class: "hlist" }, rows.map(c =>
         el("div", { class: "hrow", style: "cursor:default" },
           el("div", { class: "l" },
             badgeEl({ bg: c.bg, fg: "#eff2f8", mark: c.mark, kind: "mono" }),
-            el("div", { class: "info" },
-              el("div", { class: "nm" }, c.nm),
-              el("div", { class: "qty num" }, c.sub)
-            )
+            el("div", { class: "info" }, el("div", { class: "nm" }, c.nm), el("div", { class: "qty num" }, c.sub))
           ),
           el("div", { class: "r num" }, el("div", { class: "v" }, c.val))
         )
@@ -923,8 +1100,8 @@ function holdingsTabView(D, V, live) {
   }
 
   function draw() {
-    fpills.replaceChildren(...filters.map(([k, label]) =>
-      el("button", { class: hFilter === k ? "on" : "", onclick: () => { hFilter = k; draw(); } }, label)
+    fpills.replaceChildren(...filters.map(([k, lb]) =>
+      el("button", { class: hFilter === k ? "on" : "", onclick: () => { hFilter = k; draw(); } }, lb)
     ));
     body.replaceChildren();
 
@@ -932,126 +1109,55 @@ function holdingsTabView(D, V, live) {
     const usList = V.holdings.filter(h => h.cat === "us");
     const etfList = V.holdings.filter(h => h.cat === "etf");
 
-    let pxTogglePlaced = false;
+    let pxPlaced = false;
     const mkPxToggle = () => {
-      pxTogglePlaced = true;
-      return el("button", {
-        class: "px-toggle" + (showUnitPx ? " on" : ""),
-        onclick: () => { showUnitPx = !showUnitPx; draw(); },
-      }, el("span", { class: "ring" }), "현재가");
+      pxPlaced = true;
+      return el("button", { class: "px-toggle" + (showUnitPx ? " on" : ""), onclick: () => { showUnitPx = !showUnitPx; draw(); } }, el("span", { class: "ring" }), "현재가");
     };
-    const mkCcyToggle = () => el("button", {
-      class: "ccy-toggle" + (showUsd ? " on" : ""),
-      onclick: () => { showUsd = !showUsd; draw(); },
-    }, showUsd ? "원화로 보기" : "달러로 보기");
+    const mkCcyToggle = () => el("button", { class: "ccy-toggle" + (showUsd ? " on" : ""), onclick: () => { showUsd = !showUsd; draw(); } }, showUsd ? "원화로 보기" : "달러로 보기");
 
     if ((hFilter === "all" || hFilter === "kr") && krList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "국내주식"), mkPxToggle()),
-        el("div", { class: "card hl" }, krList.map(renderRow))
+        el("div", { class: "hlist" }, krList.map(renderRow))
       ));
     }
     if ((hFilter === "all" || hFilter === "us") && usList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" },
           el("span", { class: "hg-t" }, "해외주식"),
-          el("div", { style: "display:flex;align-items:center;gap:12px" }, !pxTogglePlaced ? mkPxToggle() : null, mkCcyToggle())
+          el("div", { style: "display:flex;align-items:center;gap:12px" }, !pxPlaced ? mkPxToggle() : null, mkCcyToggle())
         ),
-        el("div", { class: "card hl" }, usList.map(renderRow))
+        el("div", { class: "hlist" }, usList.map(renderRow))
       ));
     }
     if ((hFilter === "all" || hFilter === "etf") && etfList.length) {
       body.append(el("div", { class: "hgroup" },
-        el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "ETF"), !pxTogglePlaced ? mkPxToggle() : null),
-        el("div", { class: "card hl" }, etfList.map(renderRow))
+        el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "ETF"), !pxPlaced ? mkPxToggle() : null),
+        el("div", { class: "hlist" }, etfList.map(renderRow))
       ));
     }
-    if (hFilter === "all" || hFilter === "cash") {
-      body.append(renderCashGroup());
-    }
+    if (hFilter === "all" || hFilter === "cash") body.append(renderCashGroup());
   }
 
   draw();
-  wrap.append(fpills, body);
-  return wrap;
+  card.append(
+    el("h2", { class: "htab-title" }, "보유종목"),
+    el("div", { class: "sum-box num" },
+      el("div", { class: "sum-top" }, el("span", {}, "전체 합계"), el("b", {}, won(V.total))),
+      el("div", { class: "sum-bot" },
+        el("span", { class: dir(V.pnlTotal) }, sgn(V.pnlTotal) + " (" + absPct(V.pnlPct) + ")"),
+        el("span", { class: dir(V.dayDelta) }, "전일 " + sgn(V.dayDelta) + " (" + pct(V.deltaPct) + ")")
+      )
+    ),
+    fpills,
+    body
+  );
+  return card;
 }
 
-// ---------- 4개 메인 탭 (요약 / 추이 / 구성 / 종목) ----------
-let activeTab = localStorage.getItem("asset_tab") || "holdings";
-
-function findSection(D, name) {
-  return D.sections.find(s => s.heading === name);
-}
-
-function renderTabContent(D, V, live) {
-  const box = el("div", {});
-
-  if (activeTab === "summary") {
-    box.append(el("section", {}, heroBlock(D, V, live)));
-    const risk = findSection(D, "리스크 요약");
-    if (risk) {
-      box.append(el("section", {}, el("h2", {}, risk.heading), ...risk.blocks.map(b => rowsBlock(b))));
-    }
-    const cal = findSection(D, "다가오는 일정 (KST)");
-    if (cal) {
-      box.append(el("section", {}, el("h2", {}, cal.heading), ...cal.blocks.map(b => tableBlock(b))));
-    }
-    const acct = findSection(D, "계좌별 평가금");
-    if (acct) {
-      box.append(el("section", {}, el("h2", {}, acct.heading), ...acct.blocks.map(b => tableBlock(b))));
-    }
-  } else if (activeTab === "trend") {
-    box.append(el("section", {}, heroBlock(D, V, live)));
-    const trend = findSection(D, "총자산 추이");
-    if (trend) {
-      box.append(el("section", {}, el("h2", {}, trend.heading), ...trend.blocks.map(b => lineBlock(b))));
-    }
-    const chg = findSection(D, "전일 대비 변화와 매입가");
-    if (chg) {
-      box.append(el("section", {}, el("h2", {}, chg.heading), ...chg.blocks.map((b, i) => el("div", { class: i ? "tbl" : "" }, tableBlock(b)))));
-    }
-  } else if (activeTab === "mix") {
-    // 실시간 자산구성 파이차트 재계산
-    const usSum = V.holdings.filter(h => h.cat === "us").reduce((a, h) => a + h.liveVal, 0);
-    const krSum = V.holdings.filter(h => h.cat === "kr").reduce((a, h) => a + h.liveVal, 0);
-    const etfSum = V.holdings.filter(h => h.cat === "etf").reduce((a, h) => a + h.liveVal, 0);
-    const liveMix = {
-      label: "총자산",
-      total: won(V.total),
-      parts: [
-        { label: "해외주식", value: usSum, display: won(usSum) },
-        { label: "국내주식", value: krSum, display: won(krSum) },
-        { label: "연금·IRP·ETF", value: etfSum, display: won(etfSum) },
-        { label: "현금 원화", value: V.cashKrw, display: won(V.cashKrw) },
-        { label: V.cashUsd != null ? "현금 외화 (" + usd(V.cashUsd) + ")" : "현금 외화", value: V.cashUsdKrw, display: won(V.cashUsdKrw) },
-      ].filter(p => p.value > 0),
-    };
-    box.append(el("section", {}, el("h2", {}, "자산구성"), pieBlock(liveMix)));
-
-    // 실시간 보유종목 비중 파이차트
-    const sorted = [...V.holdings].sort((a, b) => b.liveVal - a.liveVal);
-    const top5 = sorted.slice(0, 5);
-    const restVal = sorted.slice(5).reduce((a, h) => a + h.liveVal, 0);
-    const hPie = {
-      label: "보유종목",
-      total: won(V.holdings.reduce((a, h) => a + h.liveVal, 0)),
-      parts: [
-        ...top5.map(h => ({ label: h.shortName, value: h.liveVal, display: won(h.liveVal) })),
-        ...(restVal > 0 ? [{ label: "기타 종목", value: restVal, display: won(restVal) }] : []),
-      ],
-    };
-    box.append(el("section", {}, el("h2", {}, "보유종목 비중"), pieBlock(hPie)));
-
-    const det = findSection(D, "종목별 상세");
-    if (det) {
-      box.append(el("section", {}, el("h2", {}, det.heading), ...det.blocks.map(b => tableBlock(b))));
-    }
-  } else {
-    box.append(holdingsTabView(D, V, live));
-  }
-
-  return box;
-}
+// ---------- 하단 4탭 아이콘 & 전체 렌더링 ----------
+let activeTab = localStorage.getItem("asset_tab") || "summary";
 
 function navIcon(kind) {
   const s = sv("svg", { viewBox: "0 0 24 24" });
@@ -1069,28 +1175,23 @@ function navIcon(kind) {
 
 function renderApp(D, live, onRefresh, onLock) {
   const V = computeView(D, live);
-  const dotCls = live.status === "live" ? "live-dot" : live.status === "loading" ? "live-dot loading" : "live-dot snap";
-  const statusText = live.status === "live"
-    ? "실시간 · " + live.updatedLabel
-    : live.status === "loading"
-      ? "시세 조회 중..."
-      : "스냅샷 · " + (live.updatedLabel || D.summary || "");
+  let tabNode;
+  if (activeTab === "summary") tabNode = summaryTabView(D, V, live);
+  else if (activeTab === "trend") tabNode = trendTabView(D, V, live);
+  else if (activeTab === "mix") tabNode = mixTabView(D, V, live);
+  else tabNode = holdingsTabView(D, V, live);
 
-  const refBtn = el("button", { class: "ib" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", onclick: onRefresh }, "↻");
-  const root = el("div", {},
-    el("header", { class: "top" },
-      el("div", {},
-        el("h1", {}, D.title || "자산현황"),
-        el("div", { class: "sub num" }, el("span", { class: dotCls }), statusText)
-      ),
-      el("div", { class: "btns" },
-        refBtn,
+  return el("div", {},
+    el("div", { class: "topbar" },
+      el("h1", {}, "자산현황"),
+      el("div", { class: "topbar-r" },
+        el("button", { class: "ref-pill" + (live.status === "loading" ? " spin" : ""), onclick: onRefresh }, el("span", { class: "ic" }, "↻"), "새로고침"),
         el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, "🔒")
       )
     ),
-    renderTabContent(D, V, live),
+    tabNode,
     el("nav", { class: "dock", "aria-label": "메뉴" },
-      [["summary", "요약"], ["trend", "추이"], ["mix", "구성"], ["holdings", "종목"]].map(([k, label]) =>
+      [["summary", "요약"], ["trend", "추이"], ["mix", "구성"], ["holdings", "종목"]].map(([k, lb]) =>
         el("button", {
           class: activeTab === k ? "on" : "",
           onclick: () => {
@@ -1099,11 +1200,10 @@ function renderApp(D, live, onRefresh, onLock) {
             $app.replaceChildren(renderApp(D, live, onRefresh, onLock));
             window.scrollTo({ top: 0, behavior: "instant" });
           },
-        }, navIcon(k), label)
+        }, navIcon(k), lb)
       )
     )
   );
-  return root;
 }
 
 // ---------- 앱 흐름 ----------
@@ -1116,8 +1216,7 @@ async function showData(blob) {
   lastLoad = Date.now();
   $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
 
-  // 백그라운드 실시간 시세 조회 (실패해도 스냅샷으로 안전하게 표시)
-  await fetchLiveQuotes(currentData, currentLive);
+  await fetchLiveQuotes(currentData, currentLive, () => { if (currentData && currentLive) $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock)); });
   $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
 }
 
@@ -1131,7 +1230,7 @@ async function refresh() {
     const blob = await fetchBlob();
     await showData(blob);
   } catch (e) {
-    if (e && e.name === "OperationError") { await lock(); }
+    if (e && e.name === "OperationError") await lock();
     else {
       if (currentData && currentLive) {
         currentLive.status = "snapshot";
@@ -1150,9 +1249,7 @@ function toast(t) {
 
 async function lock() {
   await kvDel("key");
-  key = null;
-  currentData = null;
-  currentLive = null;
+  key = null; currentData = null; currentLive = null;
   showLock();
 }
 
@@ -1165,19 +1262,17 @@ function showLock(msg) {
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
     if (!inp.value) return;
-    btn.disabled = true;
-    err.textContent = "";
+    btn.disabled = true; err.textContent = "";
     try {
       const blob = await fetchBlob();
       const k = await deriveKey(inp.value, blob);
-      await decrypt(k, blob); // 검증
+      await decrypt(k, blob);
       key = k;
       if (rem.checked) await kvSet("key", k);
       await showData(blob);
     } catch (e) {
       err.textContent = e && e.name === "OperationError" ? "비밀번호가 맞지 않아요" : "불러오기 실패";
-      btn.disabled = false;
-      inp.select();
+      btn.disabled = false; inp.select();
     }
   });
   $app.replaceChildren(el("div", { class: "lock" }, el("img", { src: "icons/icon-192.png", alt: "" }), el("h1", {}, "자산현황"), form));
@@ -1194,7 +1289,7 @@ async function boot() {
     else {
       $app.replaceChildren(el("div", { class: "lock" },
         el("div", { class: "err" }, "불러오기 실패"),
-        el("button", { class: "ib", style: "width:auto;padding:0 16px;border-radius:12px", onclick: boot }, "다시 시도")
+        el("button", { class: "ref-pill", onclick: boot }, "다시 시도")
       ));
     }
   }
