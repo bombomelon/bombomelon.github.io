@@ -509,3 +509,7 @@ nav.dock{display:none!important}
 .sum-pnl{font-size:13.5px}
 .topbar .spill{flex:none}
 .topbar .status-pills{overflow-x:auto;scrollbar-width:none}
+/* 상단 바: 좁은 화면에서 시세 기준·환율 필을 둘째 줄로 내려 잘리지 않게 */
+.topbar{flex-wrap:wrap;row-gap:8px}
+.topbar .ref-pill{margin-right:auto}
+.topbar .status-pills{order:3;flex:1 0 100%;justify-content:flex-start;overflow:visible}
