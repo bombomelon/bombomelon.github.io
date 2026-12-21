@@ -549,3 +549,87 @@ html,body{width:100%;max-width:100%;overflow-x:hidden;overscroll-behavior-x:none
 .sum-box .sum-pnl{font-size:14px;font-weight:700;margin-top:6px;letter-spacing:0}
 .sum-box .sum-tot{text-align:right;font-size:26px;font-weight:800;letter-spacing:-.5px;line-height:1.2;margin-top:8px;max-width:100%;white-space:nowrap}
 .sum-box .sum-day{text-align:right;font-size:13px;font-weight:600;margin-top:3px;letter-spacing:0;max-width:100%;white-space:nowrap}
+/* ========== v7: 순검정 뉴트럴 다크 · 가벼운 폰트 · 상태바 ========== */
+:root{
+  --bg:#000000;
+  --card:#161618;
+  --card-inner:#1c1c1f;
+  --card-solid:#161618;
+  --card2:#2c2c30;
+  --line:#262629;
+  --line-dash:#242427;
+  --tx:#f2f2f4;
+  --tx2:#94949a;
+  --tx3:#787880;
+  --up:#e05252;
+  --down:#5b8def;
+  --accent:#5b8def;
+}
+html,body{
+  background:#000000;
+  color:var(--tx);
+  font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;
+}
+button,input{font-family:inherit}
+body::before{
+  content:"";position:fixed;top:0;left:0;right:0;
+  height:env(safe-area-inset-top);
+  background:#000000;z-index:60;pointer-events:none;
+}
+body{padding-top:env(safe-area-inset-top)}
+.topbar{padding-top:4px}
+
+.card{background:#161618;border:1px solid #262629}
+.sum-box,.kpi-card{background:#1c1c1f;border-color:#242427}
+.sc-div{background:#242427}
+.topbar .ref-icon,.topbar .ib,.topbar .spill,.spill{background:#161618;border-color:#262629;color:var(--tx)}
+.spill{color:var(--tx2)}
+.seg-pill,.seg-full,.fpills,.tr-pbar,.pbar{background:#1f1f22;border-color:#262629}
+.seg-pill button.on,.seg-full button.on,.tr-pbar button.on,.pbar button.on{background:#2c2c30;color:#f2f2f4;box-shadow:none}
+.fpills button.on{background:#f2f2f4;color:#111113;box-shadow:none}
+.modal{background:#161618;border-color:#262629}
+.modal-bg{background:rgba(0,0,0,.72)}
+.mkv-row{border-bottom-color:#242427}
+.hrow,.mix-row{border-top-color:#242427}
+.acct-tag{border-color:#262629;background:#1f1f22;color:var(--tx3)}
+.lock input[type=password]{background:#161618;border-color:#262629}
+.toast{background:#1c1c1f;border-color:#262629}
+
+/* 가벼운 웨이트 */
+.sc-total{font-weight:400;letter-spacing:-0.02em;color:#f2f2f4}
+.sc-total .sc-unit{font-weight:400;color:#94949a}
+.sc-label,.sc-line,.sc-k{font-weight:400}
+.sc-line b{font-weight:500}
+.sc-v{font-weight:500}
+.sec-title,.htab-title,.mix-head h2{font-weight:500;letter-spacing:-.2px}
+.mix-head .mix-tot b{font-weight:500}
+.mix-nm{font-weight:500}
+.mix-val{font-weight:500}
+.mix-pnl,.mix-day,.mix-wt{font-weight:400}
+.seg-full button,.seg-pill button,.fpills button,.tr-pbar button,.pbar button{font-weight:500}
+.hrow .nm{font-weight:500}
+.hrow .v{font-weight:500}
+.hrow .p,.hrow .d{font-weight:400}
+.sum-box .sum-k{font-weight:400}
+.sum-box .sum-pnl{font-weight:400}
+.sum-box .sum-tot{font-weight:500;letter-spacing:-0.02em}
+.sum-box .sum-day{font-weight:400}
+.tr-title{font-weight:500}
+.tr-ml{font-weight:500}
+.tr-mv{font-weight:500}
+.tr-md{font-weight:400}
+.spill b{font-weight:500}
+.m-title{font-weight:500}
+.m-price{font-weight:500}
+.mkv-v{font-weight:500}
+.m-group-sum{font-weight:500}
+.hg-head .hg-t{font-weight:500}
+.m-price{font-weight:400;letter-spacing:-0.02em}
+.m-chg-row{font-weight:500}
+.m-hl-row b,.m-status b{font-weight:500}
+.m-krw{font-weight:400}
+.ref-pill{font-weight:500}
+.lock h1{font-weight:500}
