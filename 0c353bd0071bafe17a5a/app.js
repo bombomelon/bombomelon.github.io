@@ -69,6 +69,7 @@ function kstParts(ms) {
   return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), min: d.getUTCMinutes(), dow: d.getUTCDay() };
 }
 const pad2 = n => String(n).padStart(2, "0");
+function kstDayKey(ms) { const p = kstParts(ms); return p.y * 10000 + p.m * 100 + p.d; }
 function fmtKstHM(ms) { const p = kstParts(ms); return pad2(p.h) + ":" + pad2(p.min); }
 function fmtKstStamp(ms) { const p = kstParts(ms); return p.m + ". " + p.d + ". " + pad2(p.h) + ":" + pad2(p.min) + " KST"; }
 function fmtKstISO(ms) { const p = kstParts(ms); return p.y + "-" + pad2(p.m) + "-" + pad2(p.d); }
@@ -177,8 +178,11 @@ async function fetchLiveQuotes(D, live, onPartial) {
           livePx = extLast; refClose = regLast || prevClose;
           dayChg = extChg ?? (livePx - refClose);
           dayChgPct = extPct ?? (refClose ? (dayChg / refClose) * 100 : 0);
-          marketLabel = "프리마켓";
-          statusDetail = st === "PRE_MKT" ? "프리마켓 진행 중" : "프리마켓 마감";
+          // 한국시간 11:00~18:00은 주간거래, 18:00~23:30은 프리마켓
+          const km = (() => { const p = kstParts(Date.now()); return p.h * 60 + p.min; })();
+          const daySess = km >= 11 * 60 && km < 18 * 60 ? "주간거래" : "프리마켓";
+          marketLabel = daySess;
+          statusDetail = st === "PRE_MKT" ? daySess + " 진행 중" : daySess + " 마감";
         } else if ((st === "POST_MKT" || extType === "POST_MKT") && extLast != null) {
           livePx = extLast; refClose = regLast || prevClose;
           dayChg = extChg ?? (livePx - refClose);
@@ -261,12 +265,20 @@ function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
 
   let bars = clean, splitIdx = -1, splitLabels = null;
   if (isUsd && period === "pre") {
+    // 11:00~23:30 KST(주간거래·프리마켓) 중 가장 최근 KST 날짜의 분봉만 사용 (전일 분봉 혼입 방지)
     const preBars = clean.filter(b => { const p = kstParts(b.t); const m = p.h * 60 + p.min; return m >= 11 * 60 && m <= 23 * 60 + 30; });
-    if (preBars.length >= 4) bars = preBars;
+    if (preBars.length >= 1) {
+      const lastDay = Math.max(...preBars.map(b => kstDayKey(b.t)));
+      bars = preBars.filter(b => kstDayKey(b.t) === lastDay);
+    } else return null;
   } else if (isUsd && period === "1d") {
+    // 정규장 23:30 KST ~ 다음 날 애프터마켓 10:00 KST를 하나의 세션으로 묶고 가장 최근 세션만 사용
     const regPost = clean.filter(b => { const p = kstParts(b.t); const m = p.h * 60 + p.min; return m >= 23 * 60 + 30 || m <= 10 * 60; });
-    if (regPost.length >= 4) bars = regPost;
-    else return null;
+    if (regPost.length >= 1) {
+      const sess = b => { const p = kstParts(b.t); const m = p.h * 60 + p.min; return m <= 10 * 60 ? kstDayKey(b.t - 86400000) : kstDayKey(b.t); };
+      const lastSess = Math.max(...regPost.map(sess));
+      bars = regPost.filter(b => sess(b) === lastSess);
+    } else return null;
   } else if (period === "1m") bars = clean.slice(-22);
   else if (period === "3m") bars = clean.slice(-65);
   else if (period === "6m") bars = clean.slice(-130);
