@@ -1054,3 +1054,132 @@ html[data-theme="light"] .tr-table tbody tr.sel td{background:#f2f4f6}
 }
 html[data-theme="light"] .hold-sec .sum-box .sum-metrics,
 html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-color:#e5e8eb}
+
+
+/* ========== v20: 모바일 가로모드·중간 폭(640~959px) ========== */
+@media (min-width: 640px) and (max-width: 959px){
+  body{padding-bottom:calc(env(safe-area-inset-bottom) + 32px)}
+  #app{max-width:100%;padding:10px max(16px, env(safe-area-inset-left)) 0 max(16px, env(safe-area-inset-right))}
+  #app,.page{max-width:100%}
+  .page{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch}
+  .page > .topbar,.page > .hold-sec{grid-column:1 / -1}
+  .card{padding:18px 20px;border-radius:22px}
+
+  /* 상단 바: 제목 왼쪽, 상태·버튼 오른쪽 */
+  .topbar{padding:4px 4px 2px;gap:12px}
+  .topbar-title{display:block;font-size:22px;letter-spacing:-.4px;color:var(--tx);margin-right:auto}
+  .topbar .status-pills{justify-content:flex-end;flex:0 1 auto}
+
+  /* 요약 카드 */
+  .sum-card{display:flex;flex-direction:column}
+  .sc-total{font-size:38px;margin:4px 0 10px}
+  .sc-div{margin:14px 0 12px}
+  .sc-grid{gap:12px 10px}
+  .sc-mini{flex:1 1 auto;min-height:0}
+  .sc-mini-plot{flex:1 1 auto;min-height:120px}
+
+  /* 자산 구성 카드 */
+  .mix-sec{display:flex}
+  .mix-card{flex:1;display:flex;flex-direction:column}
+  .mix-rows{margin-top:auto}
+
+  /* 보유종목 전체 합계: PC처럼 좌(제목+총평가액) / 우(전일대비+총손익) */
+  .hold-sec .sum-box{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:24px;padding:14px 22px}
+  .hold-sec .sum-box .sum-lead{flex-direction:column;align-items:flex-start;gap:3px}
+  .hold-sec .sum-box .sum-lead .sum-k{font-size:13.5px}
+  .hold-sec .sum-box .sum-lead .sum-tot{margin-left:0;text-align:left;font-size:26px}
+  .hold-sec .sum-box .sum-metrics{display:flex;align-items:stretch;border-top:0;padding-top:0;margin-left:auto;grid-template-columns:none}
+  .hold-sec .sum-box .sum-metric{padding:2px 22px;text-align:right}
+  .hold-sec .sum-box .sum-metric:last-child{padding-right:0}
+  .hold-sec .sum-box .sum-metric + .sum-metric{border-left:1px solid rgba(255,255,255,.08);padding-left:22px}
+  .hold-sec .sum-box .sum-mk{font-size:12.5px}
+  .hold-sec .sum-box .sum-metrics .sum-day,
+  .hold-sec .sum-box .sum-metrics .sum-pnl{text-align:right;font-size:15.5px;margin-top:3px;letter-spacing:-.2px}
+  html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-left-color:#e5e8eb}
+
+  .fpills{display:inline-flex;width:auto;max-width:100%}
+  .fpills button{flex:0 0 auto;padding:8px 20px;font-size:13px}
+
+  /* 보유종목: 컴팩트 표 (종목·현재가·등락률·평가액·전일대비 손익·총손익·수익률·비중 / 넓은 폭은 수량·평단 포함) */
+  .pc-thead{display:block;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+  .pc-thead .pc-cells,
+  .hold-sec .hrow{
+    display:grid;
+    grid-template-columns:minmax(150px,1.7fr) minmax(0,1fr) minmax(0,.78fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,1.12fr) minmax(0,.74fr) minmax(0,.52fr);
+    column-gap:8px;align-items:center;
+  }
+  .pc-c-qty,.pc-c-avg{display:none}
+  .hold-sec .hrow{padding:9px 0}
+  .hold-sec .hrow .r,.hold-sec .hrow .qty{display:none}
+  .hold-sec .hrow .l{gap:10px}
+  .hold-sec .hrow .badge{width:32px;height:32px}
+  .hold-sec .hrow .nm{font-size:14px}
+  .hold-sec .hrow .nm .acct-tag{font-size:10px;padding:1px 5px}
+  .pc-thead .pc-cells{color:var(--tx3);font-size:12px}
+  .pc-cells{display:contents}
+  .pc-c{text-align:right;font-size:13px;color:var(--tx);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:0}
+  .pc-c-nm{text-align:left}
+  .pc-c small{display:block;font-size:11px;margin-top:1px;opacity:.9}
+  .pc-c-wt{color:var(--tx2)}
+  .pc-c-chg{line-height:1.25}
+  .hgroup.cash-grp .pc-thead .pc-c-val,
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:6}
+  .hgroup.cash-grp .pc-thead .pc-c-wt,
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:8}
+}
+/* 넓은 가로 화면(900~959px): 수량·평단까지 모두 표시 */
+@media (min-width: 900px) and (max-width: 959px){
+  .pc-thead .pc-cells,
+  .hold-sec .hrow{
+    grid-template-columns:minmax(150px,1.6fr) minmax(0,1fr) minmax(0,.74fr) minmax(0,.6fr) minmax(0,.98fr) minmax(0,1.18fr) minmax(0,1.12fr) minmax(0,1.1fr) minmax(0,.72fr) minmax(0,.5fr);
+    column-gap:7px;
+  }
+  .pc-c-qty,.pc-c-avg{display:block}
+  .pc-thead .pc-c-qty,.pc-thead .pc-c-avg{display:block}
+  .hgroup.cash-grp .pc-thead .pc-c-val,
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:8}
+  .hgroup.cash-grp .pc-thead .pc-c-wt,
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:10}
+}
+
+/* ========== v20: 낮은 화면(스마트폰 가로모드) 차트 팝업 ========== */
+@media (orientation: landscape) and (max-height: 500px){
+  .modal-bg{padding:8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left))}
+  .modal{position:relative;max-height:calc(100dvh - 16px);border-radius:20px;padding:12px 18px 12px}
+  .modal:has(.m-chart-wrap){
+    width:min(880px, 100%);
+    display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);
+    grid-template-rows:auto auto auto auto auto auto minmax(0,1fr) auto;
+    column-gap:20px;align-content:start;
+  }
+  .modal:has(.m-chart-wrap) > .m-head{grid-column:1;grid-row:1;padding-right:0}
+  .modal:has(.m-chart-wrap) > .m-head .m-close{position:absolute;top:10px;right:12px;z-index:3}
+  .modal:has(.m-chart-wrap) > .m-price-row{grid-column:1;grid-row:2;margin-top:8px}
+  .modal:has(.m-chart-wrap) > .m-chg-row{grid-column:1;grid-row:3;margin-top:4px}
+  .modal:has(.m-chart-wrap) > .m-hl-row{grid-column:1;grid-row:4;flex-wrap:wrap;gap:2px 12px;margin-top:5px;font-size:12.5px}
+  .modal:has(.m-chart-wrap) > .m-status{grid-column:1;grid-row:5;margin-top:4px;font-size:11.5px}
+  .modal:has(.m-chart-wrap) > .m-hours{grid-column:1;grid-row:6}
+  .modal:has(.m-chart-wrap) > .mkv{grid-column:1;grid-row:7;align-self:start;margin-top:6px}
+  .modal:has(.m-chart-wrap) > .m-chart-wrap{grid-column:2;grid-row:1 / span 7;align-self:center;margin:0 26px 0 0}
+  .modal:has(.m-chart-wrap) > .pbar{grid-column:2;grid-row:8;margin:6px 26px 0 0}
+  .modal:has(.m-chart-wrap) .m-price{font-size:27px}
+  .modal:has(.m-chart-wrap) .m-chart-wrap svg{max-height:calc(100dvh - 86px);width:auto;max-width:100%;margin:0 auto}
+  .modal:has(.m-chart-wrap) .mkv-row{padding:5px 2px;font-size:12.5px}
+  .modal:has(.m-chart-wrap) .pbar button{padding:6px 2px}
+  .modal:not(:has(.m-chart-wrap)){width:min(640px, 100%)}
+}
+
+/* 중간 폭(640~759px): 글자·간격 축소로 열이 겹치지 않게 */
+@media (min-width: 640px) and (max-width: 759px){
+  .pc-thead .pc-cells,
+  .hold-sec .hrow{
+    grid-template-columns:minmax(118px,1.35fr) minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.76fr) minmax(0,.5fr);
+    column-gap:5px;
+  }
+  .pc-thead .pc-cells{font-size:11px}
+  .pc-c{font-size:11.5px;letter-spacing:-.2px}
+  .pc-c small{font-size:10px}
+  .hold-sec .hrow .nm{font-size:12.5px}
+  .hold-sec .hrow .badge{width:28px;height:28px}
+  .hold-sec .hrow .l{gap:8px}
+}
