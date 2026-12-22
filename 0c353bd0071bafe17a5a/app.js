@@ -1414,7 +1414,16 @@ function mixTabView(D, V, live) {
 }
 
 // ---------- 4. 종목 탭 (첨부 4dea13e9) ----------
-let hFilter = "all";
+let hFilter = "all"; // 하위 호환용
+const hSel = new Set(); // 다중 선택: 비어 있으면 전체, 아니면 kr/us/etf/cash 중 선택 항목
+const HCATS = ["kr", "us", "etf", "cash"];
+const isAllSel = () => hSel.size === 0;
+const selHas = k => hSel.size === 0 || hSel.has(k);
+function toggleFilter(k) {
+  if (k === "all") { hSel.clear(); return; }
+  if (hSel.has(k)) hSel.delete(k); else hSel.add(k);
+  if (hSel.size === 0 || hSel.size === HCATS.length) hSel.clear(); // 0개 또는 4개 모두 선택 → 전체
+}
 let showUnitPx = false;
 let showUsd = false;
 
@@ -1426,17 +1435,22 @@ function holdingsTabView(D, V, live) {
   const sumBox = el("div", { class: "sum-box num" });
 
   // 선택된 필터의 종목만 합산한다.
+  // 선택된 필터(다중 선택이면 합집합)의 종목만 합산한다.
   function filterSummary() {
-    const label = { all: "전체 합계", kr: "국내주식 합계", us: "해외주식 합계", etf: "ETF 합계", cash: "현금성자산 합계" }[hFilter] || "전체 합계";
-    if (hFilter === "all") return { label, val: V.total, pnl: V.pnlTotal, ret: V.pnlPct, day: V.dayDelta, dayPct: V.deltaPct, usd: false };
-    if (hFilter === "cash") return { label, val: V.cashTotal, pnl: 0, ret: 0, day: 0, dayPct: 0, usd: false, cash: true };
-    const list = V.holdings.filter(h => h.cat === hFilter);
-    const val = list.reduce((a, h) => a + h.liveVal, 0);
-    const cost = list.reduce((a, h) => a + h.cost, 0);
+    const names = { kr: "국내주식", us: "해외주식", etf: "ETF", cash: "현금성자산" };
+    if (isAllSel()) return { label: "전체 합계", val: V.total, pnl: V.pnlTotal, ret: V.pnlPct, day: V.dayDelta, dayPct: V.deltaPct, usd: false };
+    const sel = HCATS.filter(k => hSel.has(k));
+    const label = sel.map(k => names[k]).join("·") + " 합계";
+    if (sel.length === 1 && sel[0] === "cash") return { label, val: V.cashTotal, pnl: 0, ret: 0, day: 0, dayPct: 0, usd: false, cash: true };
+    const stockCats = sel.filter(k => k !== "cash");
+    const list = V.holdings.filter(h => stockCats.includes(h.cat));
+    const cash = sel.includes("cash") ? V.cashTotal : 0;
+    const val = list.reduce((a, h) => a + h.liveVal, 0) + cash;
+    const cost = list.reduce((a, h) => a + h.cost, 0) + cash;
     const pnl = val - cost;
     const day = list.reduce((a, h) => a + h.dayChgKrw, 0);
     const out = { label, val, pnl, ret: cost > 0 ? (pnl / cost) * 100 : 0, day, dayPct: (val - day) > 0 ? (day / (val - day)) * 100 : 0, usd: false };
-    if (hFilter === "us" && showUsd) {
+    if (sel.length === 1 && sel[0] === "us" && showUsd) {
       const valU = list.reduce((a, h) => a + (h.liveValUsd || 0), 0);
       const pnlU = list.reduce((a, h) => a + (h.livePnlUsd || 0), 0);
       const dayU = list.reduce((a, h) => a + (h.dayChgUsd || 0), 0);
@@ -1540,7 +1554,7 @@ function holdingsTabView(D, V, live) {
   function draw() {
     drawSummary();
     fpills.replaceChildren(...filters.map(([k, lb]) =>
-      el("button", { class: hFilter === k ? "on" : "", onclick: () => { hFilter = k; draw(); } }, lb)
+      el("button", { class: (k === "all" ? isAllSel() : hSel.has(k)) ? "on" : "", "aria-pressed": (k === "all" ? isAllSel() : hSel.has(k)) ? "true" : "false", onclick: () => { toggleFilter(k); hFilter = isAllSel() ? "all" : [...hSel][0]; draw(); } }, lb)
     ));
     body.replaceChildren();
 
@@ -1555,14 +1569,14 @@ function holdingsTabView(D, V, live) {
     };
     const mkCcyToggle = () => el("button", { class: "ccy-toggle" + (showUsd ? " on" : ""), onclick: () => { showUsd = !showUsd; draw(); } }, showUsd ? "원화로 보기" : "달러로 보기");
 
-    if ((hFilter === "all" || hFilter === "kr") && krList.length) {
+    if (selHas("kr") && krList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "국내주식"), mkPxToggle()),
         pcHead(),
         el("div", { class: "hlist" }, krList.map(renderRow))
       ));
     }
-    if ((hFilter === "all" || hFilter === "us") && usList.length) {
+    if (selHas("us") && usList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" },
           el("span", { class: "hg-t" }, "해외주식"),
@@ -1572,14 +1586,14 @@ function holdingsTabView(D, V, live) {
         el("div", { class: "hlist" }, usList.map(renderRow))
       ));
     }
-    if ((hFilter === "all" || hFilter === "etf") && etfList.length) {
+    if (selHas("etf") && etfList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "ETF"), !pxPlaced ? mkPxToggle() : null),
         pcHead(),
         el("div", { class: "hlist" }, etfList.map(renderRow))
       ));
     }
-    if (hFilter === "all" || hFilter === "cash") body.append(renderCashGroup());
+    if (selHas("cash")) body.append(renderCashGroup());
   }
 
   draw();
