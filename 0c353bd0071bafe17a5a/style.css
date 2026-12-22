@@ -705,13 +705,13 @@ body{padding-top:env(safe-area-inset-top)}
   .hg-head .hg-t{font-size:14.5px}
 
   .pc-thead{display:block;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
-  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:10px;align-items:center}
+  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:10px;align-items:center}
   .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:8}
   .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:10}
   .pc-thead .pc-cells{color:var(--tx3);font-size:12.5px}
   .hold-sec .hrow{
     display:grid;
-    grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);
+    grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);
     align-items:center;column-gap:10px;padding:12px 0;
   }
   .hold-sec .hrow .r{display:none}
@@ -760,7 +760,7 @@ body{padding-top:env(safe-area-inset-top)}
 }
 
 @media (min-width: 960px) and (max-width: 1150px){
-  .hold-sec .hrow{grid-template-columns:minmax(140px,1.3fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:6px}
+  .hold-sec .hrow{grid-template-columns:minmax(140px,1.3fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:6px}
   .pc-c{font-size:12.5px}
   .donut-wrap{gap:16px}
   .donut-svg{width:140px;height:140px}
@@ -1015,3 +1015,42 @@ html[data-theme="light"] .tr-table tbody tr.sel td{background:#f2f4f6}
 /* ========== v15: 새로고침·테마·잠금 원형 버튼 3개 나란히 ========== */
 .topbar .status-pills{justify-content:flex-start}
 @media (min-width:960px){.topbar .status-pills{justify-content:flex-end}}
+
+/* ========== v19: 보유종목 합계 카드 — 제목+총평가액 / 전일대비·총손익 지표 ========== */
+.hold-sec .sum-box{display:flex;flex-direction:column;align-items:stretch;gap:12px;overflow:hidden}
+.hold-sec .sum-box .sum-lead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+.hold-sec .sum-box .sum-lead .sum-k{flex:none;text-align:left}
+.hold-sec .sum-box .sum-lead .sum-tot{margin-top:0;margin-left:auto;text-align:right;min-width:0}
+.hold-sec .sum-box .sum-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.08);padding-top:10px}
+.hold-sec .sum-box .sum-metric{min-width:0;text-align:left}
+.hold-sec .sum-box .sum-metric + .sum-metric{border-left:1px solid rgba(255,255,255,.08);padding-left:14px}
+.hold-sec .sum-box .sum-mk{font-size:12px;color:var(--tx3);font-weight:400;line-height:1.3}
+.hold-sec .sum-box .sum-metrics .sum-day,
+.hold-sec .sum-box .sum-metrics .sum-pnl{margin-top:3px;text-align:left;font-size:14px;font-weight:600;letter-spacing:-.2px;white-space:nowrap;max-width:100%}
+/* 모바일: 두 지표가 한 줄에 들어가도록 글자 크기·간격 축소 (390px에서 겹침 방지) */
+@media (max-width:959px){
+  .hold-sec .sum-box .sum-metrics{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+  .hold-sec .sum-box .sum-metric + .sum-metric{padding-left:10px}
+  .hold-sec .sum-box .sum-metrics .sum-day,
+  .hold-sec .sum-box .sum-metrics .sum-pnl{font-size:13px;letter-spacing:-.4px}
+}
+@media (max-width:380px){
+  .hold-sec .sum-box .sum-metrics .sum-day,
+  .hold-sec .sum-box .sum-metrics .sum-pnl{font-size:12px;letter-spacing:-.5px}
+  .hold-sec .sum-box .sum-metric + .sum-metric{padding-left:10px}
+}
+@media (min-width:960px){
+  .hold-sec .sum-box{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:32px;padding:18px 24px}
+  .hold-sec .sum-box .sum-lead{flex-direction:column;align-items:flex-start;gap:4px}
+  .hold-sec .sum-box .sum-lead .sum-k{font-size:14px}
+  .hold-sec .sum-box .sum-lead .sum-tot{margin-left:0;text-align:left;font-size:30px}
+  .hold-sec .sum-box .sum-metrics{display:flex;align-items:stretch;border-top:0;padding-top:0;margin-left:auto}
+  .hold-sec .sum-box .sum-metric{padding:2px 28px;text-align:right}
+  .hold-sec .sum-box .sum-metric:last-child{padding-right:0}
+  .hold-sec .sum-box .sum-metric + .sum-metric{border-left:1px solid rgba(255,255,255,.08);padding-left:28px}
+  .hold-sec .sum-box .sum-mk{font-size:13px}
+  .hold-sec .sum-box .sum-metrics .sum-day,
+  .hold-sec .sum-box .sum-metrics .sum-pnl{text-align:right;font-size:17px;margin-top:4px}
+}
+html[data-theme="light"] .hold-sec .sum-box .sum-metrics,
+html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-color:#e5e8eb}

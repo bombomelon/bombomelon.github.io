@@ -1599,10 +1599,20 @@ function holdingsTabView(D, V, live) {
     const fw = f.usd ? usd : won;
     const fs = f.usd ? sgnUsd : sgn;
     sumBox.replaceChildren(
-      el("div", { class: "sum-k" }, f.label),
-      el("div", { class: "sum-pnl " + dir(f.pnl) }, fs(f.pnl) + " (" + pct(f.ret) + ")"),
-      el("div", { class: "sum-tot" }, fw(f.val)),
-      el("div", { class: "sum-day " + dir(f.day) }, "전일 " + fs(f.day) + " (" + pct(f.dayPct) + ")")
+      el("div", { class: "sum-lead" },
+        el("div", { class: "sum-k" }, f.label),
+        el("div", { class: "sum-tot" }, fw(f.val))
+      ),
+      el("div", { class: "sum-metrics" },
+        el("div", { class: "sum-metric" },
+          el("div", { class: "sum-mk" }, "전일대비"),
+          el("div", { class: "sum-day " + dir(f.day) }, fs(f.day) + " (" + pct(f.dayPct) + ")")
+        ),
+        el("div", { class: "sum-metric" },
+          el("div", { class: "sum-mk" }, "총손익"),
+          el("div", { class: "sum-pnl " + dir(f.pnl) }, fs(f.pnl) + " (" + pct(f.ret) + ")")
+        )
+      )
     );
   }
 
@@ -1638,7 +1648,7 @@ function holdingsTabView(D, V, live) {
     );
   }
 
-  // PC 전용 표 열(모바일에서는 CSS로 숨김): 현재가·등락률·전일대비 손익·수량·평단·평가액·손익·수익률·비중
+  // PC 전용 표 열(모바일에서는 CSS로 숨김): 현재가·등락률·수량·평단·평가액·전일대비 손익·총손익·수익률·비중
   function pcCells(h) {
     const useDollar = h.isUsd && showUsd;
     const avgTxt = h.avgNum != null ? (useDollar ? usd(h.avgNum) : won(h.isUsd ? h.avgNum * V.fx : h.avgNum)) : (h.extra?.avg || "-");
@@ -1647,11 +1657,11 @@ function holdingsTabView(D, V, live) {
       cell("px", useDollar ? usd(h.livePx) : won(h.livePxKrw)),
       cell("chg", el("span", { class: dir(h.dayChgPct) }, pct(h.dayChgPct)),
         el("small", { class: dir(h.dayChgUnit) }, useDollar && h.isUsd ? sgnUsd(h.dayChgUnit) : sgn(h.isUsd ? Math.round(h.dayChgUnit * V.fx) : h.dayChgUnit))),
-      // 전일대비 손익: 모바일 행의 '전일' 금액과 같은 값·서식 (달러로 보기 시 USD)
-      cell("day", el("span", { class: dir(h.dayChgPct) }, useDollar && h.dayChgUsd != null ? sgnUsd(h.dayChgUsd) : sgn(h.dayChgKrw))),
       cell("qty", (h.extra?.qty || 0).toLocaleString("ko-KR") + "주"),
       cell("avg", avgTxt),
       cell("val", useDollar ? usd(h.liveValUsd) : won(h.liveVal)),
+      // 전일대비 손익: 모바일 행의 '전일' 금액과 같은 값·서식 (달러로 보기 시 USD)
+      cell("day", el("span", { class: dir(h.dayChgPct) }, useDollar && h.dayChgUsd != null ? sgnUsd(h.dayChgUsd) : sgn(h.dayChgKrw))),
       cell("pnl", el("span", { class: dir(h.livePnl) }, useDollar && h.livePnlUsd != null ? sgnUsd(h.livePnlUsd) : sgn(h.livePnl))),
       cell("ret", el("span", { class: dir(h.liveRet) }, pct(h.liveRet))),
       cell("wt", (h.liveW ?? h.w ?? 0).toFixed(1) + "%")
@@ -1660,8 +1670,8 @@ function holdingsTabView(D, V, live) {
   const pcHead = () => el("div", { class: "pc-thead" },
     el("div", { class: "pc-cells" },
       el("div", { class: "pc-c pc-c-nm" }, "종목"),
-      ...["현재가", "등락률", "전일대비 손익", "수량", "평단", "평가액", "손익", "수익률", "비중"].map((t, i) =>
-        el("div", { class: "pc-c pc-c-" + ["px", "chg", "day", "qty", "avg", "val", "pnl", "ret", "wt"][i] }, t))
+      ...["현재가", "등락률", "수량", "평단", "평가액", "전일대비 손익", "총손익", "수익률", "비중"].map((t, i) =>
+        el("div", { class: "pc-c pc-c-" + ["px", "chg", "qty", "avg", "val", "day", "pnl", "ret", "wt"][i] }, t))
     )
   );
 

@@ -1,5 +1,5 @@
 // 배포 버전: 새 버전을 올릴 때 이 숫자와 index.html의 style.css?v=N, app.js?v=N을 함께 올린다.
-const VER = 18;
+const VER = 19;
 const V = "asset-app-v" + VER;
 const SHELL = ["./", "index.html", "style.css?v=" + VER, "app.js?v=" + VER, "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
