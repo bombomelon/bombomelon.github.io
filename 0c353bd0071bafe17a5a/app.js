@@ -913,9 +913,37 @@ function buildTrendPoints(D, V) {
   return base;
 }
 
+// PC 전용 추이 표 (모바일에서는 CSS로 숨김). 최근 항목이 위로 오게 표시.
+function trendTableEl(pts) {
+  const rows = pts.map((p, i) => ({ p, i })).slice(-14).reverse();
+  const label = trMode === "monthly" ? "월" : "일자";
+  return el("div", { class: "tr-table-wrap num" },
+    el("table", { class: "tr-table" },
+      el("thead", {}, el("tr", {}, [label, "평가금", "원금", "손익", "수익률", "전기 대비"].map((t, k) => el("th", { class: k ? "r" : "" }, t)))),
+      el("tbody", {}, rows.map(({ p, i }) => {
+        const pnl = p.ev - p.cost;
+        const ret = p.cost ? (pnl / p.cost) * 100 : 0;
+        const prev = i > 0 ? pts[i - 1] : null;
+        const dd = prev ? p.ev - prev.ev : null;
+        const dp = prev && prev.ev ? (dd / prev.ev) * 100 : null;
+        const nm = trMode === "monthly" ? p.key.slice(0, 4) + "." + p.key.slice(5, 7) : p.key.slice(5).replace("-", "/");
+        return el("tr", { class: i === trSelIdx ? "sel" : "", onclick: () => { trSelIdx = i; if (redrawTrend) redrawTrend(); } },
+          el("td", {}, nm),
+          el("td", { class: "r" }, won(p.ev)),
+          el("td", { class: "r" }, won(p.cost)),
+          el("td", { class: "r " + dir(pnl) }, sgn(pnl)),
+          el("td", { class: "r " + dir(pnl) }, pct(ret)),
+          el("td", { class: "r " + (dd == null ? "flat" : dir(dd)) }, dd == null ? "-" : sgn(dd) + " (" + pct(dp) + ")")
+        );
+      }))
+    )
+  );
+}
+let redrawTrend = null;
+
 function trendTabView(D, V, live) {
   const allDaily = buildTrendPoints(D, V);
-  const wrap = el("div", {});
+  const wrap = el("div", { class: "trend-sec" });
   const card = el("div", { class: "card" });
   wrap.append(card);
 
@@ -1055,6 +1083,7 @@ function trendTabView(D, V, live) {
         )
       ),
       chartBox,
+      trendTableEl(pts),
       trMode === "daily" ? el("div", { class: "tr-pbar" },
         [["1m", "1개월"], ["3m", "3개월"], ["6m", "6개월"], ["all", "전체"]].map(([k, lb]) =>
           el("button", { class: trRange === k ? "on" : "", onclick: () => { trRange = k; trSelIdx = -1; draw(); } }, lb)
@@ -1063,8 +1092,42 @@ function trendTabView(D, V, live) {
     );
   }
 
+  redrawTrend = draw;
   draw();
   return wrap;
+}
+
+// PC 전용 도넛 (모바일에서는 CSS로 숨김)
+function donutEl(groups) {
+  const size = 168, cx = size / 2, cy = size / 2, rO = 80, rI = 54;
+  const svg = sv("svg", { viewBox: "0 0 " + size + " " + size, class: "donut-svg", "aria-hidden": "true" });
+  const tot = groups.reduce((a, g) => a + Math.max(0, g.w), 0) || 1;
+  let a0 = -Math.PI / 2;
+  const gap = groups.length > 1 ? 0.025 : 0;
+  for (const g of groups) {
+    const frac = Math.max(0, g.w) / tot;
+    const a1 = a0 + frac * Math.PI * 2;
+    if (frac > 0) {
+      const s0 = a0 + gap / 2, s1 = Math.max(s0, a1 - gap / 2);
+      const big = s1 - s0 > Math.PI ? 1 : 0;
+      const p = (r, a) => (cx + r * Math.cos(a)).toFixed(2) + " " + (cy + r * Math.sin(a)).toFixed(2);
+      if (frac >= 0.9999) {
+        svg.append(sv("circle", { cx, cy, r: (rO + rI) / 2, fill: "none", stroke: g.color, "stroke-width": rO - rI }));
+      } else {
+        const d = "M" + p(rO, s0) + " A" + rO + " " + rO + " 0 " + big + " 1 " + p(rO, s1) + " L" + p(rI, s1) + " A" + rI + " " + rI + " 0 " + big + " 0 " + p(rI, s0) + " Z";
+        svg.append(sv("path", { d, fill: g.color }));
+      }
+    }
+    a0 = a1;
+  }
+  const t1 = sv("text", { x: cx, y: cy - 4, "text-anchor": "middle", fill: "#94949a", "font-size": 12 }); t1.textContent = "구성";
+  const t2 = sv("text", { x: cx, y: cy + 16, "text-anchor": "middle", fill: "#f2f2f4", "font-size": 17 }); t2.textContent = groups.length + "개";
+  svg.append(t1, t2);
+  return el("div", { class: "donut-wrap" }, svg,
+    el("div", { class: "donut-legend num" }, groups.map(g =>
+      el("div", { class: "dl-row" }, el("span", { class: "dl-dot", style: "background:" + g.color }), el("span", { class: "dl-nm" }, g.label), el("span", { class: "dl-wt" }, g.w.toFixed(1) + "%"))
+    ))
+  );
 }
 
 // ---------- 3. 구성 탭 (첨부 9e2e6bb8 & 80c82804) ----------
@@ -1133,6 +1196,7 @@ function mixTabView(D, V, live) {
 
   function draw() {
     const groups = buildGroups();
+    card.classList.add("mix-card");
     card.replaceChildren(
       el("div", { class: "mix-head num" },
         el("h2", {}, "총 투자 자산"),
@@ -1146,7 +1210,8 @@ function mixTabView(D, V, live) {
       el("div", { class: "sbar" },
         groups.map(g => el("div", { class: "sbar-seg", style: "width:" + g.w.toFixed(2) + "%;background:" + g.color }))
       ),
-      el("div", {},
+      donutEl(groups),
+      el("div", { class: "mix-rows" },
         groups.map(g =>
           el("div", { class: "mix-row", onclick: () => openGroupModal(g, D, V, live) },
             el("div", { class: "mix-row-l" },
@@ -1180,7 +1245,7 @@ let showUnitPx = false;
 let showUsd = false;
 
 function holdingsTabView(D, V, live) {
-  const card = el("div", { class: "card" });
+  const card = el("div", { class: "card hold-sec" });
   const filters = [["all", "전체"], ["kr", "국내주식"], ["us", "해외주식"], ["etf", "ETF"], ["cash", "현금성자산"]];
   const fpills = el("div", { class: "fpills" });
   const body = el("div", {});
@@ -1245,24 +1310,54 @@ function holdingsTabView(D, V, live) {
         el("div", { class: "v" }, topText),
         el("div", { class: "p " + dir(h.livePnl) }, pnlText),
         el("div", { class: "d " + dir(h.dayChgPct) }, dayText)
-      )
+      ),
+      pcCells(h)
     );
   }
 
+  // PC 전용 표 열(모바일에서는 CSS로 숨김): 현재가·등락률·수량·평단·평가액·손익·수익률·비중
+  function pcCells(h) {
+    const useDollar = h.isUsd && showUsd;
+    const avgTxt = h.avgNum != null ? (useDollar ? usd(h.avgNum) : won(h.isUsd ? h.avgNum * V.fx : h.avgNum)) : (h.extra?.avg || "-");
+    const cell = (k, ...kids) => el("div", { class: "pc-c pc-c-" + k }, ...kids);
+    return el("div", { class: "pc-cells num" },
+      cell("px", useDollar ? usd(h.livePx) : won(h.livePxKrw)),
+      cell("chg", el("span", { class: dir(h.dayChgPct) }, pct(h.dayChgPct)),
+        el("small", { class: dir(h.dayChgUnit) }, useDollar && h.isUsd ? sgnUsd(h.dayChgUnit) : sgn(h.isUsd ? Math.round(h.dayChgUnit * V.fx) : h.dayChgUnit))),
+      cell("qty", (h.extra?.qty || 0).toLocaleString("ko-KR") + "주"),
+      cell("avg", avgTxt),
+      cell("val", useDollar ? usd(h.liveValUsd) : won(h.liveVal)),
+      cell("pnl", el("span", { class: dir(h.livePnl) }, useDollar && h.livePnlUsd != null ? sgnUsd(h.livePnlUsd) : sgn(h.livePnl))),
+      cell("ret", el("span", { class: dir(h.liveRet) }, pct(h.liveRet))),
+      cell("wt", (h.liveW ?? h.w ?? 0).toFixed(1) + "%")
+    );
+  }
+  const pcHead = () => el("div", { class: "pc-thead" },
+    el("div", { class: "pc-cells" },
+      el("div", { class: "pc-c pc-c-nm" }, "종목"),
+      ...["현재가", "등락률", "수량", "평단", "평가액", "손익", "수익률", "비중"].map((t, i) =>
+        el("div", { class: "pc-c pc-c-" + ["px", "chg", "qty", "avg", "val", "pnl", "ret", "wt"][i] }, t))
+    )
+  );
+
   function renderCashGroup() {
     const rows = [
-      { nm: "원화 현금", sub: "KRW 예수금·CMA", val: won(V.cashKrw), mark: "₩", bg: "#20304f" },
-      { nm: "외화 현금", sub: V.cashUsd != null ? usd(V.cashUsd) + " · 환율 " + Math.round(V.fx).toLocaleString("ko-KR") + "원" : "USD 예수금", val: showUsd && V.cashUsd != null ? usd(V.cashUsd) : won(V.cashUsdKrw), mark: "$", bg: "#1c3b34" },
+      { nm: "원화 현금", raw: V.cashKrw, sub: "KRW 예수금·CMA", val: won(V.cashKrw), mark: "₩", bg: "#20304f" },
+      { nm: "외화 현금", sub: V.cashUsd != null ? usd(V.cashUsd) + " · 환율 " + Math.round(V.fx).toLocaleString("ko-KR") + "원" : "USD 예수금", raw: V.cashUsdKrw, val: showUsd && V.cashUsd != null ? usd(V.cashUsd) : won(V.cashUsdKrw), mark: "$", bg: "#1c3b34" },
     ];
-    return el("div", { class: "hgroup" },
+    return el("div", { class: "hgroup cash-grp" },
       el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "현금성자산")),
+      el("div", { class: "pc-thead" }, el("div", { class: "pc-cells" }, el("div", { class: "pc-c pc-c-nm" }, "항목"), el("div", { class: "pc-c pc-c-val" }, "평가액"), el("div", { class: "pc-c pc-c-wt" }, "비중"))),
       el("div", { class: "hlist" }, rows.map(c =>
         el("div", { class: "hrow", style: "cursor:default" },
           el("div", { class: "l" },
             badgeEl({ bg: c.bg, fg: "#eff2f8", mark: c.mark, kind: "mono" }),
             el("div", { class: "info" }, el("div", { class: "nm" }, c.nm), el("div", { class: "qty num" }, c.sub))
           ),
-          el("div", { class: "r num" }, el("div", { class: "v" }, c.val))
+          el("div", { class: "r num" }, el("div", { class: "v" }, c.val)),
+          el("div", { class: "pc-cells num" },
+            el("div", { class: "pc-c pc-c-val" }, c.val),
+            el("div", { class: "pc-c pc-c-wt" }, (V.total ? (c.raw / V.total) * 100 : 0).toFixed(1) + "%"))
         )
       ))
     );
@@ -1289,6 +1384,7 @@ function holdingsTabView(D, V, live) {
     if ((hFilter === "all" || hFilter === "kr") && krList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "국내주식"), mkPxToggle()),
+        pcHead(),
         el("div", { class: "hlist" }, krList.map(renderRow))
       ));
     }
@@ -1298,12 +1394,14 @@ function holdingsTabView(D, V, live) {
           el("span", { class: "hg-t" }, "해외주식"),
           el("div", { style: "display:flex;align-items:center;gap:12px" }, !pxPlaced ? mkPxToggle() : null, mkCcyToggle())
         ),
+        pcHead(),
         el("div", { class: "hlist" }, usList.map(renderRow))
       ));
     }
     if ((hFilter === "all" || hFilter === "etf") && etfList.length) {
       body.append(el("div", { class: "hgroup" },
         el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "ETF"), !pxPlaced ? mkPxToggle() : null),
+        pcHead(),
         el("div", { class: "hlist" }, etfList.map(renderRow))
       ));
     }
@@ -1331,6 +1429,7 @@ function renderApp(D, live, onRefresh, onLock) {
   const V = computeView(D, live);
   return el("div", { class: "page" },
     el("div", { class: "topbar" },
+      el("div", { class: "topbar-title" }, "자산현황"),
       el("button", { class: "ib ref-pill ref-icon" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", title: "새로고침", onclick: onRefresh }, el("span", { class: "ic" }, "↻")),
       statusPillsEl(V, live),
       el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())

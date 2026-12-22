@@ -633,3 +633,149 @@ body{padding-top:env(safe-area-inset-top)}
 .m-krw{font-weight:400}
 .ref-pill{font-weight:500}
 .lock h1{font-weight:500}
+
+
+/* ========== v8: PC 전용 요소는 모바일에서 숨김 ========== */
+.topbar-title,.pc-cells,.pc-thead,.donut-wrap,.tr-table-wrap{display:none}
+
+/* ========== v8: PC(>=960px) 와이드 대시보드 ========== */
+@media (min-width: 960px){
+  body{padding-bottom:48px}
+  #app{max-width:1360px;padding:22px 32px 0}
+  #app,.page{max-width:min(1360px,100%)}
+  .page{
+    display:grid;
+    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+    gap:20px;
+    align-items:stretch;
+  }
+  .page > .topbar,.page > .hold-sec,.page > .trend-sec{grid-column:1 / -1}
+  .card{padding:24px 26px;border-radius:22px}
+
+  /* 상단 헤더 바 */
+  .topbar{padding:6px 4px 14px;border-bottom:1px solid rgba(255,255,255,.07);gap:14px}
+  .topbar-title{display:block;font-size:24px;letter-spacing:-.4px;color:#f2f2f4;margin-right:6px}
+  .topbar .status-pills{justify-content:flex-end;gap:10px}
+  .topbar .spill{font-size:13px;padding:8px 14px}
+  .topbar .ref-icon,.topbar .ib{width:38px;height:38px}
+  .topbar .ref-icon .ic{font-size:19px}
+  .topbar .ib:hover,.topbar .ref-icon:hover{background:#242428}
+
+  /* 요약 KPI */
+  .sum-card{display:flex;flex-direction:column;justify-content:center}
+  .sc-label{font-size:14.5px}
+  .sc-total{font-size:52px;margin:6px 0 14px}
+  .sc-total .sc-unit{font-size:22px}
+  .sc-line{font-size:17px;margin-top:5px}
+  .sc-div{margin:22px 0 18px}
+  .sc-grid{grid-template-columns:1fr 1fr;gap:12px}
+  .sc-grid .sc-cell{background:#1c1c1f;border:1px solid rgba(255,255,255,.05);border-radius:14px;padding:14px 16px}
+  .sc-k{font-size:13px}
+  .sc-v{font-size:20px;margin-top:5px}
+
+  /* 총 투자 자산: 도넛 + 요약 */
+  .mix-sec{display:flex}
+  .mix-card{flex:1;display:flex;flex-direction:column}
+  .mix-head h2{font-size:21px}
+  .mix-card .seg-full{max-width:320px}
+  .mix-card .sbar{display:none}
+  .donut-wrap{display:flex;align-items:center;gap:26px;margin:4px 0 8px}
+  .donut-svg{width:168px;height:168px;flex:none}
+  .donut-legend{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+  .dl-row{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--tx2)}
+  .dl-dot{width:10px;height:10px;border-radius:3px;flex:none}
+  .dl-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+  .mix-rows{margin-top:auto}
+  .mix-row{padding:12px 2px}
+  .mix-row:hover{opacity:.8}
+
+  /* 보유종목: 데스크톱 표 */
+  .htab-title{font-size:21px}
+  .hold-sec .sum-box{
+    display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;
+    align-items:center;column-gap:24px;padding:16px 22px;
+  }
+  .hold-sec .sum-box .sum-k{grid-column:1;grid-row:1;font-size:14px}
+  .hold-sec .sum-box .sum-pnl{grid-column:1;grid-row:2;font-size:16px}
+  .hold-sec .sum-box .sum-tot{grid-column:2;grid-row:1;font-size:30px;margin-top:0}
+  .hold-sec .sum-box .sum-day{grid-column:2;grid-row:2;font-size:14px}
+  .fpills{display:inline-flex;width:auto;max-width:100%}
+  .fpills button{flex:0 0 auto;padding:8px 20px;font-size:13px}
+  .hold-sec .hgroup{margin-top:22px}
+  .hg-head .hg-t{font-size:14.5px}
+
+  .pc-thead{display:block;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(190px,1.7fr) repeat(8, minmax(0,1fr));column-gap:10px;align-items:center}
+  .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:7}
+  .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:9}
+  .pc-thead .pc-cells{color:var(--tx3);font-size:12.5px}
+  .hold-sec .hrow{
+    display:grid;
+    grid-template-columns:minmax(190px,1.7fr) repeat(8, minmax(0,1fr));
+    align-items:center;column-gap:10px;padding:12px 0;
+  }
+  .hold-sec .hrow .r{display:none}
+  .hold-sec .hrow .qty{display:none}
+  .hold-sec .hrow:hover{background:rgba(255,255,255,.025)}
+  .pc-cells{display:contents}
+  .pc-c{text-align:right;font-size:14px;color:var(--tx);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:0}
+  .pc-c-nm{text-align:left}
+  .pc-c small{display:block;font-size:11.5px;margin-top:1px;opacity:.9}
+  .pc-c-wt{color:var(--tx2)}
+  .pc-c-chg{line-height:1.25}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:7}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:9}
+
+  /* 자산 추이: 왼쪽 요약·차트 / 오른쪽 표 */
+  .trend-sec .card{
+    display:grid;
+    grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto minmax(0,1fr) auto;
+    column-gap:32px;
+  }
+  .trend-sec .sec-title{grid-column:1 / -1;font-size:21px}
+  .trend-sec .tr-head{grid-column:1}
+  .trend-sec .tr-metric{grid-column:1;display:grid;grid-template-columns:110px 1fr;align-items:baseline}
+  .trend-sec .tr-mr{display:flex;align-items:baseline;justify-content:flex-end;gap:14px}
+  .trend-sec .tr-mv{font-size:24px}
+  .trend-sec .tr-chart-wrap{grid-column:1;align-self:start}
+  .trend-sec .tr-pbar{grid-column:1;max-width:520px;width:100%}
+  .tr-table-wrap{display:block;grid-column:2;grid-row:2 / span 5;align-self:start;max-height:520px;overflow:auto;min-width:0}
+  .tr-table{table-layout:auto}
+  .tr-table td,.tr-table th{padding:8px 5px}
+  .trend-sec .card{grid-template-columns:minmax(0,1fr) minmax(600px,1.02fr)}
+  .tr-table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .tr-table th{color:var(--tx3);font-weight:400;text-align:left;padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+  .tr-table td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;color:var(--tx)}
+  .tr-table th.r,.tr-table td.r{text-align:right}
+  .tr-table tbody tr{cursor:pointer}
+  .tr-table tbody tr:hover{background:rgba(255,255,255,.03)}
+  .tr-table tbody tr.sel td{background:rgba(255,255,255,.06)}
+
+  /* 차트 팝업 */
+  .modal{width:min(760px,92vw);max-height:88dvh;padding:26px 28px 28px}
+  .modal:has(.m-group-sum){width:min(600px,92vw)}
+  .m-price{font-size:40px}
+  .m-chart-wrap{margin:16px -4px 10px}
+}
+
+@media (min-width: 960px) and (max-width: 1150px){
+  .hold-sec .hrow{grid-template-columns:minmax(160px,1.5fr) repeat(8, minmax(0,1fr));column-gap:6px}
+  .pc-c{font-size:12.5px}
+  .donut-wrap{gap:16px}
+  .donut-svg{width:140px;height:140px}
+}
+
+/* PC 중간 폭(960~1179px): 보유종목 이름 줄바꿈 방지, 추이 표는 차트 아래로 */
+@media (min-width: 960px){
+  .hold-sec .hrow .nm{flex-wrap:nowrap}
+  .hold-sec .hrow .nm .acct-tag{flex:none}
+}
+@media (min-width: 960px) and (max-width: 1179px){
+  .trend-sec .card{display:block}
+  .tr-table-wrap{margin-top:18px;max-height:none}
+  .trend-sec .tr-pbar{max-width:none}
+  .pc-c{font-size:12px}
+  .hold-sec .hrow .nm{font-size:13.5px}
+  .hold-sec .hrow .nm .acct-tag{font-size:9.5px;padding:1px 4px}
+}
