@@ -137,6 +137,113 @@ function initLiveState(D) {
   };
 }
 
+// ---------- 국내주식 NXT(넥스트레이드) 확장: Cloudflare Worker 중계 → 네이버 시세·분봉 ----------
+const KR_PROXY = "https://kr-nxt-proxy.henry841202.workers.dev";
+const krProxyOk = tk => /^\d{6}$/.test(String(tk || ""));
+function krLocalMs(s) {
+  s = String(s);
+  return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10) - 9, +s.slice(10, 12), +(s.slice(12, 14) || 0));
+}
+const krHmOf = s => (+String(s).slice(8, 10)) * 60 + (+String(s).slice(10, 12));
+function krRangeParam(ms) { const p = kstParts(ms); return "" + p.y + pad2(p.m) + pad2(p.d) + pad2(p.h) + pad2(p.min); }
+const krNxtCache = new Map();
+// 종목별 basic + 최근 7일 분봉(최신 거래일 1일치만 사용). 실패하면 null.
+function fetchKrNxt(tk) {
+  if (!krProxyOk(tk)) return Promise.resolve(null);
+  const hit = krNxtCache.get(tk);
+  if (hit && Date.now() - hit.at < 45 * 1000) return hit.p;
+  const p = (async () => {
+    const now = Date.now();
+    const start = krRangeParam(now - 7 * 86400000).slice(0, 8) + "0800";
+    const end = krRangeParam(now).slice(0, 8) + "2000";
+    const [basic, minute] = await Promise.all([
+      fetchJsonTimeout(KR_PROXY + "/basic?code=" + tk, 8000).catch(() => null),
+      fetchJsonTimeout(KR_PROXY + "/minute?code=" + tk + "&start=" + start + "&end=" + end, 9000).catch(() => null),
+    ]);
+    if (!basic || basic.error || !basic.closePrice) return null;
+    let rows = Array.isArray(minute) ? minute : [];
+    rows = rows.filter(r => r && /^\d{14}$/.test(String(r.localDateTime)) && parseNum(r.currentPrice) > 0)
+      .map(r => ({ dt: String(r.localDateTime), day: String(r.localDateTime).slice(0, 8), hm: krHmOf(r.localDateTime), t: krLocalMs(r.localDateTime), o: parseNum(r.openPrice), h: parseNum(r.highPrice), l: parseNum(r.lowPrice), c: parseNum(r.currentPrice) }))
+      .filter(r => r.hm >= 8 * 60 && r.hm <= 20 * 60);
+    // 최신 거래일 1일치만 사용 (전일 분봉 혼입 방지)
+    const lastDay = rows.length ? rows.reduce((a, r) => r.day > a ? r.day : a, rows[0].day) : null;
+    const bars = lastDay ? rows.filter(r => r.day === lastDay).sort((a, b) => a.hm - b.hm) : [];
+    const over = basic.overMarketPriceInfo && typeof basic.overMarketPriceInfo === "object" ? basic.overMarketPriceInfo : null;
+    // NXT 거래 종목: overMarketPriceInfo가 있거나, 09:00 이전 분봉, 또는 15:40 이후 분봉
+    // (ETF는 15:30 종가·15:40 시간외 종가 분봉만 있어 15:40 초과 분봉으로 구분)
+    const nxt = !!over || bars.some(r => r.hm < 9 * 60) || bars.some(r => r.hm > 15 * 60 + 40);
+    return { basic, over, bars, day: lastDay, nxt };
+  })();
+  krNxtCache.set(tk, { at: Date.now(), p });
+  p.then(v => { if (!v) krNxtCache.delete(tk); }).catch(() => krNxtCache.delete(tk));
+  return p;
+}
+function krSessionNow() {
+  const p = kstParts(Date.now());
+  if (p.dow === 0 || p.dow === 6) return "closed";
+  const m = p.h * 60 + p.min;
+  if (m >= 9 * 60 && m < 15 * 60 + 30) return "regular";
+  if (m >= 15 * 60 + 30 && m < 20 * 60) return "after";
+  if (m >= 8 * 60 && m < 9 * 60) return "pre";
+  return "closed";
+}
+function krNxtStatus(info) {
+  const sess = krSessionNow();
+  if (!info.nxt) {
+    if (sess === "regular") return "정규장 진행 중";
+    return "정규장 마감";
+  }
+  if (sess === "regular") return "정규장 진행 중";
+  if (sess === "pre" && info.bars.some(r => r.hm < 9 * 60)) return info.over?.overMarketStatus === "OPEN" ? "프리마켓 진행 중 (NXT)" : "프리마켓 (NXT)";
+  if (sess === "after" && info.over?.overMarketStatus !== "CLOSE") return "애프터마켓 진행 중 (NXT)";
+  return "애프터마켓 마감 (NXT)";
+}
+// 국내 시세: NXT 애프터마켓 가격이 있으면 그 가격, 등락은 전일 종가 대비
+function krQuoteFromNxt(tk, info, prev) {
+  const b = info.basic, over = info.over;
+  const useOver = !!over && parseNum(over.overPrice) > 0 && (over.tradingSessionType !== "PRE_MARKET" || krSessionNow() === "pre");
+  const px = Math.round(useOver ? parseNum(over.overPrice) : parseNum(b.closePrice));
+  const chgRaw = useOver ? parseNum(over.compareToPreviousClosePrice) : parseNum(b.compareToPreviousClosePrice);
+  const pctRaw = useOver ? parseNum(over.fluctuationsRatio) : parseNum(b.fluctuationsRatio);
+  let ref = chgRaw != null ? px - chgRaw : (prev?.refClose || px);
+  ref = Math.round(ref);
+  const dayChg = Math.round(px - ref);
+  const dayChgPct = pctRaw != null ? Number(pctRaw.toFixed(2)) : (ref ? Number(((dayChg / ref) * 100).toFixed(2)) : 0);
+  const regBars = info.bars.filter(r => r.hm >= 9 * 60 && r.hm <= 15 * 60 + 30);
+  const regClose = regBars.length ? Math.round(regBars[regBars.length - 1].c) : (useOver ? Math.round(parseNum(b.closePrice)) : px);
+  const status = krNxtStatus(info);
+  return {
+    ticker: tk, ccy: "KRW", exchange: b.stockExchangeName || "KRX",
+    livePrice: px, regClose, refClose: ref, dayChg, dayChgPct,
+    marketLabel: status.replace(" 진행 중", "").replace(" 마감", " 마감"),
+    statusDetail: status,
+    krNxt: info.nxt, krAfter: useOver, source: "naver",
+  };
+}
+function buildKrNxtChart(info, quote) {
+  if (!info || info.bars.length < 2) return null;
+  const nxt = info.nxt;
+  const bars = nxt ? info.bars : info.bars.filter(r => r.hm >= 9 * 60 && r.hm <= 15 * 60 + 30);
+  if (bars.length < 2) return null;
+  const pre = nxt && bars.some(r => r.hm < 9 * 60);
+  const hi = Math.max(...bars.map(r => r.h ?? r.c)), lo = Math.min(...bars.map(r => r.l ?? r.c));
+  const op = bars[0].o ?? bars[0].c;
+  const last = bars[bars.length - 1].c;
+  const base = quote?.refClose ?? bars[0].c;
+  const sampled = downsampleBars(bars, nxt ? 96 : 64);
+  const statusTxt = quote?.statusDetail || krNxtStatus(info);
+  let status = statusTxt + " · " + won(last) + " (시가 " + won(op) + ")";
+  if (nxt && quote?.krAfter && quote.regClose) status += " · 정규장 마감 " + won(quote.regClose);
+  return {
+    labels: sampled.map(r => fmtKstHM(r.t)), values: sampled.map(r => Math.round(r.c)),
+    ts: sampled.map(r => r.t), tt: sampled.map(r => r.dt),
+    high: Math.round(hi), low: Math.round(lo), open: Math.round(op), last: Math.round(last), ref: Math.round(base),
+    chg: Math.round(last - base), chgPct: base ? Number((((last - base) / base) * 100).toFixed(2)) : 0,
+    status, hours: nxt ? "정규장 09:00–15:30 · 애프터마켓 15:30–20:00 (한국시간)" : "정규장 09:00–15:30 (한국시간)",
+    splitIdx: -1, splitLabels: null, live: true, krNxt: nxt, krPre: pre, krDay: info.day,
+  };
+}
+
 async function fetchLiveQuotes(D, live, onPartial) {
   const usTickers = [...new Set(D.holdings.filter(h => h.extra?.ccy === "USD").map(h => h.extra.ticker))];
   const krTickers = [...new Set(D.holdings.filter(h => h.extra?.ccy === "KRW").map(h => h.extra.ticker))];
@@ -213,6 +320,19 @@ async function fetchLiveQuotes(D, live, onPartial) {
   })();
 
   const krPromises = krTickers.map(async tk => {
+    if (krProxyOk(tk)) {
+      try {
+        const info = await fetchKrNxt(tk);
+        if (info) {
+          const q = krQuoteFromNxt(tk, info, live.quotes[tk]);
+          live.quotes[tk] = q;
+          const ch = buildKrNxtChart(info, q);
+          if (ch) live.charts[tk + ":1d"] = ch;
+          liveHits++;
+          return;
+        }
+      } catch {}
+    }
     const url = "https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=" + encodeURIComponent(tk + "-KR");
     try {
       const j = await fetchJsonTimeout(url, 8000);
@@ -331,6 +451,16 @@ function buildChartFromCnbcBars(rawBars, period, isUsd, refOverride, quote) {
 async function fetchLiveChart(D, live, ticker, isUsd, period) {
   const key = ticker + ":" + period;
   if (live.charts[key]?.live) return live.charts[key];
+  if (!isUsd && period === "1d" && krProxyOk(ticker)) {
+    try {
+      const info = await fetchKrNxt(ticker);
+      if (info) {
+        if (live.quotes[ticker]?.source !== "naver") live.quotes[ticker] = krQuoteFromNxt(ticker, info, live.quotes[ticker]);
+        const ch = buildKrNxtChart(info, live.quotes[ticker]);
+        if (ch) { live.charts[key] = ch; return ch; }
+      }
+    } catch {}
+  }
   const sym = isUsd ? ticker : ticker + "-KR";
   const ep = { pre: "1D", "1d": "1D", "1w": "5D", "1m": "1M", "3m": "1M", "6m": "1M", "1y": "1Y", all: "ALL" }[period] || "1D";
   try {
@@ -563,7 +693,8 @@ function axisOffsets(ch, period, isUsd) {
     const ps = ch.ts.map(t => tzParts(t, isUsd ? "America/New_York" : "Asia/Seoul"));
     if (!isUsd && period === "1d") {
       const day = Math.max(...ps.map(ymdKey));
-      ps.forEach((p, i) => { if (ymdKey(p) === day) { const m = p.h * 60 + p.min; if (m >= 540 && m <= 930) out[i] = m - 540; } });
+      const st = ch.krNxt ? (ch.krPre ? 480 : 540) : 540, en = ch.krNxt ? 1200 : 930;
+      ps.forEach((p, i) => { if (ymdKey(p) === day) { const m = p.h * 60 + p.min; if (m >= st && m <= en) out[i] = m - st; } });
       return out;
     }
   }
@@ -573,7 +704,7 @@ function axisOffsets(ch, period, isUsd) {
   for (let i = 1; i < ks.length; i++) if (ks[i] != null && ks[i - 1] != null && ks[i] < ks[i - 1] - 60) shift = i;
   ks.forEach((k, i) => {
     if (k == null) return;
-    if (!isUsd && period === "1d") { if (k >= 540 && k <= 930) out[i] = k - 540; return; }
+    if (!isUsd && period === "1d") { const st = ch.krNxt ? (ch.krPre ? 480 : 540) : 540, en = ch.krNxt ? 1200 : 930; if (k >= st && k <= en) out[i] = k - st; return; }
     const e = (k - 14 * 60 + 1440) % 1440; // KST → ET(겨울, -14h)
     if (period === "1d") { if (e >= 570 && e <= 1200) out[i] = e - 570; }
     else if (period === "pre") {
@@ -584,9 +715,13 @@ function axisOffsets(ch, period, isUsd) {
   });
   return out;
 }
-function axisSpec(period, isUsd) {
+function axisSpec(period, isUsd, ch) {
   if (isUsd && period === "1d") return { span: 630, ticks: [[0, "09:30", "start"], [390, "16:00", "middle"], [630, "20:00", "end"]], shadeFrom: 390, shadeLabel: "애프터마켓", splitLabels: null };
   if (isUsd && period === "pre") return { span: 750, ticks: [[0, "21:00", "start"], [420, "04:00", "middle"], [750, "09:30", "end"]], shadeFrom: 420, shadeLabel: null, splitLabels: ["주간거래", "프리마켓"] };
+  if (!isUsd && period === "1d" && ch?.krNxt) {
+    const st = ch.krPre ? 480 : 540, shade = 930 - st, span = 1200 - st;
+    return { span, ticks: [[0, ch.krPre ? "08:00" : "09:00", "start"], [shade, "15:30", "middle"], [span, "20:00", "end"]], shadeFrom: shade, shadeLabel: null, splitLabels: ["정규장", "애프터마켓"] };
+  }
   if (!isUsd && period === "1d") return { span: 390, ticks: [[0, "09:00", "start"], [195, "12:15", "middle"], [390, "15:30", "end"]], shadeFrom: null, shadeLabel: null, splitLabels: null };
   return null;
 }
@@ -668,7 +803,7 @@ function openHoldingModal(h, D, V, live) {
     if (refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
     const pad = (maxV - minV) * 0.1 || (maxV * 0.01) || 1;
     const lo = minV - pad, hi = maxV + pad;
-    const spec = axisSpec(curP, h.isUsd);
+    const spec = axisSpec(curP, h.isUsd, ch);
     let offs = spec ? axisOffsets(ch, curP, h.isUsd) : null;
     const fixed = !!spec && offs.filter(o => o != null).length >= 1;
     if (fixed) {
