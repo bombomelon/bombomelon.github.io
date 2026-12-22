@@ -827,3 +827,49 @@ body{padding-top:env(safe-area-inset-top)}
   .trend-sec .tr-metrics .tr-mv{grid-column:2;text-align:right;white-space:nowrap}
   .trend-sec .tr-metrics .tr-md{grid-column:3;text-align:left;white-space:nowrap;margin-top:0}
 }
+
+/* ========== v10: 요약 카드 하단 총자산 추이 (PC·모바일 공통) + 기간 선택, 하단 자산 추이 섹션 삭제 ========== */
+.sc-mini{display:flex;flex-direction:column;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);min-width:0}
+.sc-mini-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.sc-mini-t{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--tx);white-space:nowrap}
+.sc-mini-t small{font-size:12px;color:var(--tx3);margin-left:1px}
+.sc-mini-d{font-size:12px;white-space:nowrap;margin-left:auto}
+.sc-mini-plot{position:relative;height:170px;margin-top:10px}
+.sc-mini-svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.sc-mini-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:#17171a;border:2px solid #ebc258;transform:translate(-50%,-50%);pointer-events:none;display:none}
+.sc-mini-tip{
+  position:absolute;top:2px;display:none;pointer-events:none;z-index:2;
+  background:rgba(20,20,22,.94);border:1px solid rgba(255,255,255,.12);border-radius:10px;
+  padding:6px 10px;font-size:12px;line-height:1.45;white-space:nowrap;color:var(--tx2);
+}
+.sc-mini-tip b{display:block;color:var(--tx);font-weight:500}
+.sc-mini-tip span{display:block}
+.sc-mini-x{position:relative;height:18px;margin-top:2px;font-size:11.5px;color:var(--tx3)}
+.sc-mini-x span{position:absolute;top:0;white-space:nowrap}
+.sc-mini-x span.mid{transform:translateX(-50%)}
+.sc-mini-x span.end{transform:translateX(-100%)}
+.sc-mini-legend{display:flex;align-items:center;gap:12px;margin-top:6px;font-size:12px;color:var(--tx2);flex-wrap:wrap}
+.sc-mini-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.sc-mini-legend i.ev{background:#ebc258}
+.sc-mini-legend i.co{background:#8d97ab}
+.sc-mini-legend .rng{margin-left:auto;color:var(--tx3);white-space:nowrap}
+.sc-mini-pbar{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+  background:#1f1f22;border:1px solid #262629;border-radius:999px;padding:4px;margin-top:12px;
+}
+.sc-mini-pbar button{
+  border:0;background:transparent;color:var(--tx2);font:inherit;font-size:12.5px;font-weight:500;
+  padding:8px 2px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;
+}
+.sc-mini-pbar button.on{background:#2c2c30;color:#f2f2f4}
+@media (min-width: 960px){
+  .sc-mini{flex:1 1 auto;min-height:0;margin-top:20px;padding-top:16px}
+  .sc-mini-t{font-size:14.5px}
+  .sc-mini-d{font-size:12.5px}
+  .sc-mini-plot{flex:1 1 auto;height:auto;min-height:150px}
+  .sc-mini-pbar button{font-size:13px}
+}
+@media (min-width: 960px){
+  .page > .mix-sec{align-self:stretch}
+  .page > .mix-sec > .mix-card{align-self:stretch;height:auto;min-height:100%}
+}
