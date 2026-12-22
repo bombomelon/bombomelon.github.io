@@ -1142,11 +1142,31 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:10}
 }
 
-/* v21: 가로모드 차트 팝업은 PC와 같은 세로 배치(헤더·가격 → 차트 → 기간 탭 → 상세) 유지. 낮은 화면에서는 폭만 PC처럼 넓히고 세로 스크롤 */
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 959px){
-  .modal-bg{padding:8px 12px}
-  .modal{width:min(760px, 100%);max-height:calc(100dvh - 16px)}
-  .modal:has(.m-group-sum){width:min(600px, 100%)}
+/* ========== v22: v20 가로모드 2열 차트 팝업 복원 (원래 v20: 낮은 화면(스마트폰 가로모드) 차트 팝업 ========== */
+@media (orientation: landscape) and (max-height: 500px){
+  .modal-bg{padding:8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left))}
+  .modal{position:relative;max-height:calc(100dvh - 16px);border-radius:20px;padding:12px 18px 12px}
+  .modal:has(.m-chart-wrap){
+    width:min(880px, 100%);
+    display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);
+    grid-template-rows:auto auto auto auto auto auto minmax(0,1fr) auto;
+    column-gap:20px;align-content:start;
+  }
+  .modal:has(.m-chart-wrap) > .m-head{grid-column:1;grid-row:1;padding-right:0}
+  .modal:has(.m-chart-wrap) > .m-head .m-close{position:absolute;top:10px;right:12px;z-index:3}
+  .modal:has(.m-chart-wrap) > .m-price-row{grid-column:1;grid-row:2;margin-top:8px}
+  .modal:has(.m-chart-wrap) > .m-chg-row{grid-column:1;grid-row:3;margin-top:4px}
+  .modal:has(.m-chart-wrap) > .m-hl-row{grid-column:1;grid-row:4;flex-wrap:wrap;gap:2px 12px;margin-top:5px;font-size:12.5px}
+  .modal:has(.m-chart-wrap) > .m-status{grid-column:1;grid-row:5;margin-top:4px;font-size:11.5px}
+  .modal:has(.m-chart-wrap) > .m-hours{grid-column:1;grid-row:6}
+  .modal:has(.m-chart-wrap) > .mkv{grid-column:1;grid-row:7;align-self:start;margin-top:6px}
+  .modal:has(.m-chart-wrap) > .m-chart-wrap{grid-column:2;grid-row:1 / span 7;align-self:center;margin:0 26px 0 0}
+  .modal:has(.m-chart-wrap) > .pbar{grid-column:2;grid-row:8;margin:6px 26px 0 0}
+  .modal:has(.m-chart-wrap) .m-price{font-size:27px}
+  .modal:has(.m-chart-wrap) .m-chart-wrap svg{max-height:calc(100dvh - 86px);width:auto;max-width:100%;margin:0 auto}
+  .modal:has(.m-chart-wrap) .mkv-row{padding:5px 2px;font-size:12.5px}
+  .modal:has(.m-chart-wrap) .pbar button{padding:6px 2px}
+  .modal:not(:has(.m-chart-wrap)){width:min(640px, 100%)}
 }
 
 /* 중간 폭(640~759px): 글자·간격 축소로 열이 겹치지 않게 */
