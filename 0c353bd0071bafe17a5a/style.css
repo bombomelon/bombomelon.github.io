@@ -1010,3 +1010,8 @@ html[data-theme="light"] .tr-table th{border-bottom-color:#e5e8eb}
 html[data-theme="light"] .tr-table td{border-bottom-color:#f2f4f6}
 html[data-theme="light"] .tr-table tbody tr:hover{background:#f9fafb}
 html[data-theme="light"] .tr-table tbody tr.sel td{background:#f2f4f6}
+
+
+/* ========== v15: 새로고침·테마·잠금 원형 버튼 3개 나란히 ========== */
+.topbar .status-pills{justify-content:flex-start}
+@media (min-width:960px){.topbar .status-pills{justify-content:flex-end}}

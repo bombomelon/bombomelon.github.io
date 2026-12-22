@@ -1653,8 +1653,8 @@ function renderApp(D, live, onRefresh, onLock) {
   return el("div", { class: "page" },
     el("div", { class: "topbar" },
       el("div", { class: "topbar-title" }, "자산현황"),
-      el("button", { class: "ib ref-pill ref-icon" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", title: "새로고침", onclick: onRefresh }, el("span", { class: "ic" }, "↻")),
       statusPillsEl(V, live),
+      el("button", { class: "ib ref-pill ref-icon" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", title: "새로고침", onclick: onRefresh }, el("span", { class: "ic" }, "↻")),
       themeBtnEl(),
       el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())
     ),
