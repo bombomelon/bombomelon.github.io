@@ -1743,7 +1743,7 @@ function showLock(msg) {
 }
 
 async function boot() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
   try { key = (await kvGet("key")) || null; } catch { key = null; }
   if (!key) return showLock();
   try {
