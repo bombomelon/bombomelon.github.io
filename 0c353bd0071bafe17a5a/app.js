@@ -187,6 +187,8 @@ function krSessionNow() {
   if (m >= 8 * 60 && m < 9 * 60) return "pre";
   return "closed";
 }
+const krHmNow = () => { const p = kstParts(Date.now()); return p.h * 60 + p.min; };
+const krTodayStr = () => { const p = kstParts(Date.now()); return "" + p.y + pad2(p.m) + pad2(p.d); };
 function krNxtStatus(info) {
   const sess = krSessionNow();
   if (!info.nxt) {
@@ -194,7 +196,10 @@ function krNxtStatus(info) {
     return "정규장 마감";
   }
   if (sess === "regular") return "정규장 진행 중";
-  if (sess === "pre" && info.bars.some(r => r.hm < 9 * 60)) return info.over?.overMarketStatus === "OPEN" ? "프리마켓 진행 중 (NXT)" : "프리마켓 (NXT)";
+  if (sess === "pre") {
+    const preOpen = info.over?.tradingSessionType === "PRE_MARKET" && info.over?.overMarketStatus === "OPEN" && krHmNow() <= 8 * 60 + 50;
+    return preOpen ? "프리마켓 진행 중 (NXT)" : "프리마켓 (NXT)";
+  }
   if (sess === "after" && info.over?.overMarketStatus !== "CLOSE") return "애프터마켓 진행 중 (NXT)";
   return "애프터마켓 마감 (NXT)";
 }
@@ -220,27 +225,71 @@ function krQuoteFromNxt(tk, info, prev) {
     krNxt: info.nxt, krAfter: useOver, source: "naver",
   };
 }
+// 프리마켓(08:00~09:00) 당일 분봉이 아직 없을 때: /basic 프리마켓 실시간 가격으로 당일 시작점만 만든다 (전일 차트와 섞지 않음)
+function krPreSnapshotBars(info) {
+  const o = info.over;
+  const px = parseNum(o?.overPrice);
+  if (!(px > 0) || o?.tradingSessionType !== "PRE_MARKET") return null;
+  const day = krTodayStr();
+  const traded = String(o.localTradedAt || "").slice(0, 10).replace(/-/g, "");
+  if (traded && traded !== day) return null;
+  let hm = Math.min(Math.max(krHmNow(), 8 * 60), 9 * 60);
+  const op = parseNum(o.openPrice) > 0 ? parseNum(o.openPrice) : px;
+  const mk = (m, oo, c) => {
+    const dt = day + pad2(Math.floor(m / 60)) + pad2(m % 60) + "00";
+    return { dt, day, hm: m, t: krLocalMs(dt), o: oo, h: Math.max(oo, c), l: Math.min(oo, c), c };
+  };
+  const bars = [mk(8 * 60, op, op)];
+  if (hm > 8 * 60) bars.push(mk(hm, px, px));
+  return bars;
+}
 function buildKrNxtChart(info, quote) {
-  if (!info || info.bars.length < 2) return null;
+  if (!info) return null;
   const nxt = info.nxt;
-  const bars = nxt ? info.bars : info.bars.filter(r => r.hm >= 9 * 60 && r.hm <= 15 * 60 + 30);
+  let bars = nxt ? info.bars : info.bars.filter(r => r.hm >= 9 * 60 && r.hm <= 15 * 60 + 30);
+  let preOnly = false;
+  const today = krTodayStr();
+  if (nxt && krSessionNow() === "pre" && info.day !== today) {
+    // 프리마켓 진행 중인데 당일 분봉이 아직 없음 → 전일 분봉 대신 당일 프리마켓 가격 시작점
+    const snap = krPreSnapshotBars(info);
+    if (!snap) return null;
+    bars = snap; preOnly = true;
+  }
+  if (bars.length === 1 && preOnly) bars = [bars[0], { ...bars[0] }];
+  if (nxt && krSessionNow() === "pre" && info.day === today && bars.length === 1) bars = [bars[0], { ...bars[0] }];
   if (bars.length < 2) return null;
-  const pre = nxt && bars.some(r => r.hm < 9 * 60);
-  const hi = Math.max(...bars.map(r => r.h ?? r.c)), lo = Math.min(...bars.map(r => r.l ?? r.c));
-  const op = bars[0].o ?? bars[0].c;
-  const last = bars[bars.length - 1].c;
+  const pre = nxt; // NXT 종목 1일 차트는 항상 08:00부터 표시
+  let hi = Math.max(...bars.map(r => r.h ?? r.c)), lo = Math.min(...bars.map(r => r.l ?? r.c));
+  let op = bars[0].o ?? bars[0].c;
+  let last = bars[bars.length - 1].c;
+  if (preOnly) {
+    const o = info.over;
+    if (parseNum(o.highPrice) > 0) hi = Math.max(hi, parseNum(o.highPrice));
+    if (parseNum(o.lowPrice) > 0) lo = Math.min(lo, parseNum(o.lowPrice));
+  }
+  // 프리마켓 중 실시간 가격을 마지막 점에 반영
+  if (nxt && !preOnly && krSessionNow() === "pre" && info.day === today && quote?.krAfter && quote.livePrice > 0) {
+    const hm = Math.min(krHmNow(), 9 * 60);
+    const lb = bars[bars.length - 1];
+    if (hm > lb.hm) {
+      const dt = today + pad2(Math.floor(hm / 60)) + pad2(hm % 60) + "00";
+      bars = [...bars, { dt, day: today, hm, t: krLocalMs(dt), o: quote.livePrice, h: quote.livePrice, l: quote.livePrice, c: quote.livePrice }];
+    }
+    last = quote.livePrice; hi = Math.max(hi, last); lo = Math.min(lo, last);
+  }
   const base = quote?.refClose ?? bars[0].c;
   const sampled = downsampleBars(bars, nxt ? 96 : 64);
   const statusTxt = quote?.statusDetail || krNxtStatus(info);
   let status = statusTxt + " · " + won(last) + " (시가 " + won(op) + ")";
-  if (nxt && quote?.krAfter && quote.regClose) status += " · 정규장 마감 " + won(quote.regClose);
+  if (preOnly) status += " · 프리마켓 분봉 수집 전";
+  if (nxt && quote?.krAfter && quote.regClose && krSessionNow() !== "pre") status += " · 정규장 마감 " + won(quote.regClose);
   return {
     labels: sampled.map(r => fmtKstHM(r.t)), values: sampled.map(r => Math.round(r.c)),
     ts: sampled.map(r => r.t), tt: sampled.map(r => r.dt),
     high: Math.round(hi), low: Math.round(lo), open: Math.round(op), last: Math.round(last), ref: Math.round(base),
     chg: Math.round(last - base), chgPct: base ? Number((((last - base) / base) * 100).toFixed(2)) : 0,
-    status, hours: nxt ? "정규장 09:00–15:30 · 애프터마켓 15:30–20:00 (한국시간)" : "정규장 09:00–15:30 (한국시간)",
-    splitIdx: -1, splitLabels: null, live: true, krNxt: nxt, krPre: pre, krDay: info.day,
+    status, hours: nxt ? "프리마켓 08:00–08:50 · 정규장 09:00–15:30 · 애프터마켓 15:30–20:00 (한국시간)" : "정규장 09:00–15:30 (한국시간)",
+    splitIdx: -1, splitLabels: null, live: true, krNxt: nxt, krPre: pre, krPreOnly: preOnly, krDay: preOnly ? today : info.day,
   };
 }
 
@@ -693,7 +742,7 @@ function axisOffsets(ch, period, isUsd) {
     const ps = ch.ts.map(t => tzParts(t, isUsd ? "America/New_York" : "Asia/Seoul"));
     if (!isUsd && period === "1d") {
       const day = Math.max(...ps.map(ymdKey));
-      const st = ch.krNxt ? (ch.krPre ? 480 : 540) : 540, en = ch.krNxt ? 1200 : 930;
+      const st = ch.krNxt ? 480 : 540, en = ch.krNxt ? 1200 : 930;
       ps.forEach((p, i) => { if (ymdKey(p) === day) { const m = p.h * 60 + p.min; if (m >= st && m <= en) out[i] = m - st; } });
       return out;
     }
@@ -704,7 +753,7 @@ function axisOffsets(ch, period, isUsd) {
   for (let i = 1; i < ks.length; i++) if (ks[i] != null && ks[i - 1] != null && ks[i] < ks[i - 1] - 60) shift = i;
   ks.forEach((k, i) => {
     if (k == null) return;
-    if (!isUsd && period === "1d") { const st = ch.krNxt ? (ch.krPre ? 480 : 540) : 540, en = ch.krNxt ? 1200 : 930; if (k >= st && k <= en) out[i] = k - st; return; }
+    if (!isUsd && period === "1d") { const st = ch.krNxt ? 480 : 540, en = ch.krNxt ? 1200 : 930; if (k >= st && k <= en) out[i] = k - st; return; }
     const e = (k - 14 * 60 + 1440) % 1440; // KST → ET(겨울, -14h)
     if (period === "1d") { if (e >= 570 && e <= 1200) out[i] = e - 570; }
     else if (period === "pre") {
@@ -719,8 +768,10 @@ function axisSpec(period, isUsd, ch) {
   if (isUsd && period === "1d") return { span: 630, ticks: [[0, "09:30", "start"], [390, "16:00", "middle"], [630, "20:00", "end"]], shadeFrom: 390, shadeLabel: "애프터마켓", splitLabels: null };
   if (isUsd && period === "pre") return { span: 750, ticks: [[0, "21:00", "start"], [420, "04:00", "middle"], [750, "09:30", "end"]], shadeFrom: 420, shadeLabel: null, splitLabels: ["주간거래", "프리마켓"] };
   if (!isUsd && period === "1d" && ch?.krNxt) {
-    const st = ch.krPre ? 480 : 540, shade = 930 - st, span = 1200 - st;
-    return { span, ticks: [[0, ch.krPre ? "08:00" : "09:00", "start"], [shade, "15:30", "middle"], [span, "20:00", "end"]], shadeFrom: shade, shadeLabel: null, splitLabels: ["정규장", "애프터마켓"] };
+    // 08:00 ~ 20:00: 프리마켓(08:00~09:00)·애프터마켓(15:30~20:00) 음영, 정규장(09:00~15:30)은 기본 배경
+    return { span: 720, ticks: [[0, "08:00", "start"], [60, "09:00", "middle"], [450, "15:30", "middle"], [720, "20:00", "end"]],
+      shades: [[0, 60], [450, 720]], shadeFrom: null, shadeLabel: null, splitLabels: null,
+      zones: [[30, "프리마켓"], [255, "정규장"], [585, "애프터마켓"]] };
   }
   if (!isUsd && period === "1d") return { span: 390, ticks: [[0, "09:00", "start"], [195, "12:15", "middle"], [390, "15:30", "end"]], shadeFrom: null, shadeLabel: null, splitLabels: null };
   return null;
@@ -826,7 +877,21 @@ function openHoldingModal(h, D, V, live) {
     grad.append(sv("stop", { offset: "0%", "stop-color": strokeCol, "stop-opacity": ".36" }), sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" }));
     defs.append(grad); svg.append(defs);
 
-    if (fixed) {
+    if (fixed && spec.shades) {
+      for (const [a, b] of spec.shades) {
+        const xa = L + (a / spec.span) * (W - L - R), xb = L + (b / spec.span) * (W - L - R);
+        svg.append(sv("rect", { x: xa, y: 0, width: xb - xa, height: H - B, fill: "var(--ch-shade)" }));
+      }
+      for (const b of [60, 450]) {
+        const sx = L + (b / spec.span) * (W - L - R);
+        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
+      }
+      for (const [c, txt] of spec.zones || []) {
+        const t = sv("text", { x: L + (c / spec.span) * (W - L - R), y: 11, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 9 });
+        t.textContent = txt; t.setAttribute("class", "ch-zone");
+        svg.append(t);
+      }
+    } else if (fixed) {
       if (spec.shadeFrom != null) {
         const sx = L + (spec.shadeFrom / spec.span) * (W - L - R);
         svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
@@ -876,9 +941,11 @@ function openHoldingModal(h, D, V, live) {
     svg.append(sv("circle", { cx: x(iN), cy: y(vals[iN]), r: 3.8, fill: "var(--ch-dot-bg)", stroke: strokeCol, "stroke-width": 2 }));
 
     if (fixed) {
-      for (const [off, lb, anchor] of spec.ticks) {
-        const tx = L + (off / spec.span) * (W - L - R);
-        const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": 9.5 });
+      for (const [off, lb, anchor0] of spec.ticks) {
+        const tx = L + (off / spec.span) * (W - L - R) + (spec.zones && lb === "09:00" ? 3 : 0);
+        // NXT 08:00~20:00 축: 09:00 눈금은 08:00과 가까워 오른쪽으로 붙여 겹침 방지
+        const anchor = spec.zones && lb === "09:00" ? "start" : anchor0;
+        const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": spec.zones ? 9 : 9.5 });
         xt.textContent = lb;
         svg.append(xt);
       }
