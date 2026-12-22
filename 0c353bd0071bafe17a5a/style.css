@@ -705,13 +705,13 @@ body{padding-top:env(safe-area-inset-top)}
   .hg-head .hg-t{font-size:14.5px}
 
   .pc-thead{display:block;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
-  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(190px,1.7fr) repeat(8, minmax(0,1fr));column-gap:10px;align-items:center}
-  .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:7}
-  .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:9}
+  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:10px;align-items:center}
+  .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:8}
+  .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:10}
   .pc-thead .pc-cells{color:var(--tx3);font-size:12.5px}
   .hold-sec .hrow{
     display:grid;
-    grid-template-columns:minmax(190px,1.7fr) repeat(8, minmax(0,1fr));
+    grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);
     align-items:center;column-gap:10px;padding:12px 0;
   }
   .hold-sec .hrow .r{display:none}
@@ -723,8 +723,8 @@ body{padding-top:env(safe-area-inset-top)}
   .pc-c small{display:block;font-size:11.5px;margin-top:1px;opacity:.9}
   .pc-c-wt{color:var(--tx2)}
   .pc-c-chg{line-height:1.25}
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:7}
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:9}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:8}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:10}
 
   /* 자산 추이: 왼쪽 요약·차트 / 오른쪽 표 */
   .trend-sec .card{
@@ -760,7 +760,7 @@ body{padding-top:env(safe-area-inset-top)}
 }
 
 @media (min-width: 960px) and (max-width: 1150px){
-  .hold-sec .hrow{grid-template-columns:minmax(160px,1.5fr) repeat(8, minmax(0,1fr));column-gap:6px}
+  .hold-sec .hrow{grid-template-columns:minmax(140px,1.3fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:6px}
   .pc-c{font-size:12.5px}
   .donut-wrap{gap:16px}
   .donut-svg{width:140px;height:140px}
