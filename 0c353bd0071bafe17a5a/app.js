@@ -694,29 +694,29 @@ function openHoldingModal(h, D, V, live) {
     if (fixed) {
       if (spec.shadeFrom != null) {
         const sx = L + (spec.shadeFrom / spec.span) * (W - L - R);
-        svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.045)" }));
-        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "rgba(255,255,255,.1)", "stroke-width": 1 }));
+        svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
+        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
         if (spec.shadeLabel) {
-          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "#838fa8", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
+          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
           svg.append(tR);
         }
         if (spec.splitLabels) {
-          const tL = sv("text", { x: L + 2, y: 11, fill: "#838fa8", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
-          const tM = sv("text", { x: sx + 5, y: 11, fill: "#838fa8", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
+          const tM = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
           svg.append(tL, tM);
         }
       }
     } else if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
       const sx = x(ch.splitIdx);
-      svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "rgba(255,255,255,.045)" }));
-      svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "rgba(255,255,255,.1)", "stroke-width": 1 }));
+      svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
+      svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
       if (ch.splitLabels) {
         if (curP === "pre") {
-          const tL = sv("text", { x: L + 2, y: 11, fill: "#838fa8", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
-          const tR = sv("text", { x: sx + 5, y: 11, fill: "#838fa8", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
+          const tR = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tL, tR);
         } else {
-          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "#838fa8", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tR);
         }
       }
@@ -724,8 +724,8 @@ function openHoldingModal(h, D, V, live) {
 
     if (refVal >= lo && refVal <= hi) {
       const ry = y(refVal);
-      svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "rgba(255,255,255,.22)", "stroke-width": 1, "stroke-dasharray": "2.5 2.5" }));
-      const rt = sv("text", { x: W - R - 2, y: Math.max(22, ry - 4), "text-anchor": "end", fill: "#8c96ad", "font-size": 9.5 });
+      svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2.5 2.5" }));
+      const rt = sv("text", { x: W - R - 2, y: Math.max(22, ry - 4), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9.5 });
       rt.textContent = refCaption;
       svg.append(rt);
     }
@@ -738,12 +738,12 @@ function openHoldingModal(h, D, V, live) {
     } else if (idxMap.length === 1) {
       svg.append(sv("line", { x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: H - B, stroke: strokeCol, "stroke-width": 2 }));
     }
-    svg.append(sv("circle", { cx: x(iN), cy: y(vals[iN]), r: 3.8, fill: "#1a2030", stroke: strokeCol, "stroke-width": 2 }));
+    svg.append(sv("circle", { cx: x(iN), cy: y(vals[iN]), r: 3.8, fill: "var(--ch-dot-bg)", stroke: strokeCol, "stroke-width": 2 }));
 
     if (fixed) {
       for (const [off, lb, anchor] of spec.ticks) {
         const tx = L + (off / spec.span) * (W - L - R);
-        const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "#727d96", "font-size": 9.5 });
+        const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": 9.5 });
         xt.textContent = lb;
         svg.append(xt);
       }
@@ -752,14 +752,14 @@ function openHoldingModal(h, D, V, live) {
       for (let k = 0; k < tickCount; k++) {
         const idx = Math.round((k * (n - 1)) / Math.max(1, tickCount - 1));
         const anchor = k === 0 ? "start" : k === tickCount - 1 ? "end" : "middle";
-        const xt = sv("text", { x: x(idx), y: H - 6, "text-anchor": anchor, fill: "#727d96", "font-size": 9.5 });
+        const xt = sv("text", { x: x(idx), y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": 9.5 });
         xt.textContent = ch.labels[idx] || "";
         svg.append(xt);
       }
     }
 
-    const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "rgba(255,255,255,.45)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
-    const crossDot = sv("circle", { r: 4.5, fill: strokeCol, stroke: "#ffffff", "stroke-width": 1.8, visibility: "hidden" });
+    const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+    const crossDot = sv("circle", { r: 4.5, fill: strokeCol, stroke: "var(--ch-cross-dot)", "stroke-width": 1.8, visibility: "hidden" });
     svg.append(crossLine, crossDot);
 
     const scrub = ev => {
@@ -949,7 +949,7 @@ function summaryMiniTrendEl(D, V) {
     const g = sv("linearGradient", { id: "scmini_g", x1: 0, y1: 0, x2: 0, y2: 1 });
     g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", "stop-opacity": ".30" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
     defs.append(g); svg.append(defs);
-    for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "rgba(255,255,255,.07)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
+    for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--ch-grid)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
     const f1 = v => v.toFixed(1);
     const coD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.cost))).join(" ");
     const evD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.ev))).join(" ");
@@ -960,9 +960,9 @@ function summaryMiniTrendEl(D, V) {
     } else {
       svg.append(sv("circle", { cx: x(0), cy: y(first.cost), r: 4, fill: "#8d97ab" }));
     }
-    const vline = sv("line", { y1: T, y2: H - B, stroke: "rgba(255,255,255,.28)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
+    const vline = sv("line", { y1: T, y2: H - B, stroke: "var(--ch-vline)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
     svg.append(vline);
-    svg.append(sv("circle", { cx: x(n - 1), cy: y(last.ev), r: 4, fill: "#17171a", stroke: "#ebc258", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("circle", { cx: x(n - 1), cy: y(last.ev), r: 4, fill: "var(--mini-dot-bg)", stroke: "#ebc258", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
 
     const tip = el("div", { class: "sc-mini-tip num" });
     const dot = el("div", { class: "sc-mini-dot" });
@@ -1165,11 +1165,11 @@ function trendTabView(D, V, live) {
 
     // Top/bottom gridlines + Y labels
     for (const [yy, txt, sub] of [[T, shortEok(hi), "(원)"], [H - B, shortEok(lo), null]]) {
-      svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "rgba(255,255,255,.08)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
-      const t = sv("text", { x: L - 6, y: yy + 3, "text-anchor": "end", fill: "#7a859e", "font-size": 9 });
+      svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--ch-grid2)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
+      const t = sv("text", { x: L - 6, y: yy + 3, "text-anchor": "end", fill: "var(--ch-ytx)", "font-size": 9 });
       t.textContent = txt; svg.append(t);
       if (sub) {
-        const ts = sv("text", { x: L - 6, y: yy + 13, "text-anchor": "end", fill: "#5f6a82", "font-size": 8 });
+        const ts = sv("text", { x: L - 6, y: yy + 13, "text-anchor": "end", fill: "var(--ch-ytx2)", "font-size": 8 });
         ts.textContent = sub; svg.append(ts);
       }
     }
@@ -1185,13 +1185,13 @@ function trendTabView(D, V, live) {
 
     // Selected vertical dashed line + circles
     const sx = x(trSelIdx);
-    svg.append(sv("line", { x1: sx, x2: sx, y1: T, y2: H - B, stroke: "rgba(255,255,255,.22)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
+    svg.append(sv("line", { x1: sx, x2: sx, y1: T, y2: H - B, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
     if (n === 1) {
-      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].cost), r: 3.6, fill: "#171d2b", stroke: "#9aa4b8", "stroke-width": 2 }));
-      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].ev), r: 4, fill: "#171d2b", stroke: "#ebc258", "stroke-width": 2.2 }));
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].cost), r: 3.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 2 }));
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].ev), r: 4, fill: "var(--ch-pt-bg)", stroke: "#ebc258", "stroke-width": 2.2 }));
     }
-    svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 3.6, fill: "#171d2b", stroke: "#9aa4b8", "stroke-width": 2 }));
-    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 4, fill: "#171d2b", stroke: "#ebc258", "stroke-width": 2.2 }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 3.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 2 }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 4, fill: "var(--ch-pt-bg)", stroke: "#ebc258", "stroke-width": 2.2 }));
 
     // X-axis ticks + active white pill
     const maxTicks = trMode === "monthly" ? n : Math.min(6, n);
@@ -1204,13 +1204,13 @@ function trendTabView(D, V, live) {
         const lbl = pts[idx].xLab;
         const pw = Math.max(22, lbl.length * 6.5 + 10);
         const rx = Math.max(L, Math.min(W - R - pw, tx - pw / 2));
-        svg.append(sv("rect", { x: rx, y: H - 20, width: pw, height: 16, rx: 8, fill: "#f0f3fa" }));
-        const t = sv("text", { x: rx + pw / 2, y: H - 9, "text-anchor": "middle", fill: "#111520", "font-size": 9, "font-weight": 800 });
+        svg.append(sv("rect", { x: rx, y: H - 20, width: pw, height: 16, rx: 8, fill: "var(--ch-pill)" }));
+        const t = sv("text", { x: rx + pw / 2, y: H - 9, "text-anchor": "middle", fill: "var(--ch-pill-tx)", "font-size": 9, "font-weight": 800 });
         t.textContent = lbl; svg.append(t);
       } else {
         // Avoid overlapping active pill
         if (Math.abs(tx - sx) < 26) continue;
-        const t = sv("text", { x: tx, y: H - 9, "text-anchor": "middle", fill: "#727d96", "font-size": 9 });
+        const t = sv("text", { x: tx, y: H - 9, "text-anchor": "middle", fill: "var(--ch-axis)", "font-size": 9 });
         t.textContent = pts[idx].xLab; svg.append(t);
       }
     }
@@ -1294,8 +1294,8 @@ function donutEl(groups) {
     }
     a0 = a1;
   }
-  const t1 = sv("text", { x: cx, y: cy - 4, "text-anchor": "middle", fill: "#94949a", "font-size": 12 }); t1.textContent = "구성";
-  const t2 = sv("text", { x: cx, y: cy + 16, "text-anchor": "middle", fill: "#f2f2f4", "font-size": 17 }); t2.textContent = groups.length + "개";
+  const t1 = sv("text", { x: cx, y: cy - 4, "text-anchor": "middle", fill: "var(--donut-k)", "font-size": 12 }); t1.textContent = "구성";
+  const t2 = sv("text", { x: cx, y: cy + 16, "text-anchor": "middle", fill: "var(--donut-v)", "font-size": 17 }); t2.textContent = groups.length + "개";
   svg.append(t1, t2);
   return el("div", { class: "donut-wrap" }, svg,
     el("div", { class: "donut-legend num" }, groups.map(g =>
@@ -1607,6 +1607,41 @@ function holdingsTabView(D, V, live) {
 }
 
 // ---------- 단일 페이지 세로 스크롤 렌더링 ----------
+// ---------- 테마 (다크 기본 / 라이트) ----------
+const THEME_KEY = "asset_app_theme";
+function currentTheme() { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; }
+function applyTheme(t) {
+  const th = t === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", th);
+  document.documentElement.style.colorScheme = th;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute("content", th === "light" ? "#f2f4f6" : "#000000");
+  try { localStorage.setItem(THEME_KEY, th); } catch {}
+  document.querySelectorAll(".theme-btn").forEach(b => setThemeBtn(b));
+}
+function themeIcon(light) {
+  const s = sv("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  if (light) s.append(sv("path", { d: "M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" })); // 라이트 상태: 달 아이콘(누르면 다크)
+  else {
+    s.append(sv("circle", { cx: 12, cy: 12, r: 4 }));
+    for (const [x1, y1, x2, y2] of [[12, 2.2, 12, 4.6], [12, 19.4, 12, 21.8], [2.2, 12, 4.6, 12], [19.4, 12, 21.8, 12], [5.1, 5.1, 6.8, 6.8], [17.2, 17.2, 18.9, 18.9], [5.1, 18.9, 6.8, 17.2], [17.2, 6.8, 18.9, 5.1]]) s.append(sv("line", { x1, y1, x2, y2 }));
+  }
+  s.style.display = "block";
+  return s;
+}
+function setThemeBtn(b) {
+  const light = currentTheme() === "light";
+  const label = light ? "어두운 테마로 전환" : "밝은 테마로 전환";
+  b.replaceChildren(themeIcon(light));
+  b.setAttribute("aria-label", label);
+  b.setAttribute("title", label);
+}
+function themeBtnEl(extra = "") {
+  const b = el("button", { class: "ib theme-btn" + extra, type: "button", onclick: () => applyTheme(currentTheme() === "light" ? "dark" : "light") });
+  setThemeBtn(b);
+  return b;
+}
+
 function lockIcon() {
   const s = sv("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
   s.append(sv("rect", { x: 5, y: 10.5, width: 14, height: 10, rx: 2.2 }), sv("path", { d: "M8 10.5V7.5a4 4 0 0 1 8 0v3" }));
@@ -1620,6 +1655,7 @@ function renderApp(D, live, onRefresh, onLock) {
       el("div", { class: "topbar-title" }, "자산현황"),
       el("button", { class: "ib ref-pill ref-icon" + (live.status === "loading" ? " spin" : ""), "aria-label": "새로고침", title: "새로고침", onclick: onRefresh }, el("span", { class: "ic" }, "↻")),
       statusPillsEl(V, live),
+      themeBtnEl(),
       el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())
     ),
     summaryCardView(V, D),
@@ -1703,7 +1739,7 @@ function showLock(msg) {
       btn.disabled = false; inp.select();
     }
   });
-  $app.replaceChildren(el("div", { class: "lock" }, el("img", { src: "icons/icon-192.png", alt: "" }), el("h1", {}, "자산현황"), form));
+  $app.replaceChildren(el("div", { class: "lock" }, themeBtnEl(" lock-theme"), el("img", { src: "icons/icon-192.png", alt: "" }), el("h1", {}, "자산현황"), form));
 }
 
 async function boot() {
@@ -1715,7 +1751,7 @@ async function boot() {
   } catch (e) {
     if (e && e.name === "OperationError") { await kvDel("key"); key = null; showLock(); }
     else {
-      $app.replaceChildren(el("div", { class: "lock" },
+      $app.replaceChildren(el("div", { class: "lock" }, themeBtnEl(" lock-theme"),
         el("div", { class: "err" }, "불러오기 실패"),
         el("button", { class: "ref-pill", onclick: boot }, "다시 시도")
       ));

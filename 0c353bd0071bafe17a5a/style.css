@@ -873,3 +873,140 @@ body{padding-top:env(safe-area-inset-top)}
   .page > .mix-sec{align-self:stretch}
   .page > .mix-sec > .mix-card{align-self:stretch;height:auto;min-height:100%}
 }
+
+/* ========== v14: 차트 색상 변수(다크 기본값 = 기존 색상 그대로) ========== */
+:root{
+  --ch-shade:rgba(255,255,255,.045);
+  --ch-shade-line:rgba(255,255,255,.1);
+  --ch-muted:#838fa8;
+  --ch-ref:rgba(255,255,255,.22);
+  --ch-ref-tx:#8c96ad;
+  --ch-dot-bg:#1a2030;
+  --ch-axis:#727d96;
+  --ch-cross:rgba(255,255,255,.45);
+  --ch-cross-dot:#ffffff;
+  --ch-grid:rgba(255,255,255,.07);
+  --ch-vline:rgba(255,255,255,.28);
+  --mini-dot-bg:#17171a;
+  --ch-grid2:rgba(255,255,255,.08);
+  --ch-ytx:#7a859e;
+  --ch-ytx2:#5f6a82;
+  --ch-pt-bg:#171d2b;
+  --ch-pill:#f0f3fa;
+  --ch-pill-tx:#111520;
+  --donut-k:#94949a;
+  --donut-v:#f2f2f4;
+}
+.theme-btn svg{display:block}
+.lock{position:relative}
+.lock .lock-theme{position:fixed;top:calc(env(safe-area-inset-top) + 14px);right:16px;z-index:5}
+
+/* ========== v14: 라이트 테마 (토스증권 스타일) ========== */
+:root[data-theme="light"]{
+  --bg:#f2f4f6;
+  --card:#ffffff;
+  --card-inner:#f9fafb;
+  --card-solid:#ffffff;
+  --card2:#f2f4f6;
+  --line:#e5e8eb;
+  --line-dash:#e5e8eb;
+  --tx:#191f28;
+  --tx2:#4e5968;
+  --tx3:#8b95a1;
+  --up:#f04452;
+  --down:#1b64da;
+  --ok:#03b26c;
+  --gold:#d9a514;
+  --gold2:#c2930f;
+  --accent:#3182f6;
+  --ch-shade:rgba(0,0,0,.035);
+  --ch-shade-line:rgba(0,0,0,.1);
+  --ch-muted:#6b7684;
+  --ch-ref:rgba(0,0,0,.25);
+  --ch-ref-tx:#6b7684;
+  --ch-dot-bg:#ffffff;
+  --ch-axis:#8b95a1;
+  --ch-cross:rgba(0,0,0,.35);
+  --ch-cross-dot:#ffffff;
+  --ch-grid:rgba(0,0,0,.07);
+  --ch-vline:rgba(0,0,0,.25);
+  --mini-dot-bg:#ffffff;
+  --ch-grid2:rgba(0,0,0,.08);
+  --ch-ytx:#6b7684;
+  --ch-ytx2:#8b95a1;
+  --ch-pt-bg:#ffffff;
+  --ch-pill:#191f28;
+  --ch-pill-tx:#ffffff;
+  --donut-k:#8b95a1;
+  --donut-v:#191f28;
+}
+:root[data-theme="light"] body,html[data-theme="light"]{background:#f2f4f6;color:var(--tx)}
+html[data-theme="light"] body::before{background:#f2f4f6}
+html[data-theme="light"] .card{background:#ffffff;border:1px solid #e5e8eb;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+html[data-theme="light"] .topbar{border-bottom-color:#e5e8eb}
+html[data-theme="light"] .topbar-title{color:#191f28}
+html[data-theme="light"] .topbar .ref-icon,
+html[data-theme="light"] .topbar .ib,
+html[data-theme="light"] .topbar .spill,
+html[data-theme="light"] .spill,
+html[data-theme="light"] .ref-pill,
+html[data-theme="light"] .ib{background:#ffffff;border-color:#e5e8eb;color:#333d4b}
+html[data-theme="light"] .topbar .ib:hover,html[data-theme="light"] .topbar .ref-icon:hover{background:#f2f4f6}
+html[data-theme="light"] .spill{color:#4e5968}
+html[data-theme="light"] .spill b{color:#191f28}
+html[data-theme="light"] .sc-total{color:#191f28}
+html[data-theme="light"] .sc-total .sc-unit{color:#8b95a1}
+html[data-theme="light"] .sc-div{background:#e5e8eb}
+html[data-theme="light"] .sc-grid .sc-cell,
+html[data-theme="light"] .sum-box,
+html[data-theme="light"] .kpi-card{background:#f9fafb;border-color:#e5e8eb}
+html[data-theme="light"] .hrow,html[data-theme="light"] .mix-row{border-top-color:#f2f4f6}
+html[data-theme="light"] .pc-thead{border-bottom-color:#e5e8eb}
+html[data-theme="light"] .hold-sec .hrow:hover{background:#f9fafb}
+html[data-theme="light"] .acct-tag{background:#f2f4f6;border-color:#e5e8eb;color:#6b7684}
+html[data-theme="light"] .badge{border-color:rgba(0,0,0,.08);box-shadow:none}
+
+/* 세그먼트·기간 버튼 */
+html[data-theme="light"] .seg-pill,
+html[data-theme="light"] .seg-full,
+html[data-theme="light"] .tr-pbar,
+html[data-theme="light"] .pbar,
+html[data-theme="light"] .sc-mini-pbar{background:#f2f4f6;border-color:#e5e8eb}
+html[data-theme="light"] .seg-pill button.on,
+html[data-theme="light"] .seg-full button.on,
+html[data-theme="light"] .tr-pbar button.on,
+html[data-theme="light"] .pbar button.on,
+html[data-theme="light"] .sc-mini-pbar button.on{background:#ffffff;color:#191f28;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+
+/* 보유종목 필터: 비활성 = 회색 트랙 위 보조 글자, 활성 = 진한 배경 + 흰 글자 (다중 선택 구분 명확) */
+html[data-theme="light"] .fpills{background:#f2f4f6;border-color:#e5e8eb;gap:4px}
+html[data-theme="light"] .fpills button{color:#4e5968}
+html[data-theme="light"] .fpills button.on{background:#191f28;color:#ffffff;box-shadow:none}
+
+html[data-theme="light"] .px-toggle .ring{border-color:#b0b8c1}
+html[data-theme="light"] .coll-track{background:#e5e8eb}
+
+/* 총자산 추이 */
+html[data-theme="light"] .sc-mini{border-top-color:#e5e8eb}
+html[data-theme="light"] .sc-mini-tip{background:#ffffff;border-color:#e5e8eb;box-shadow:0 4px 14px rgba(0,0,0,.1);color:#4e5968}
+html[data-theme="light"] .sc-mini-tip b{color:#191f28}
+html[data-theme="light"] .sc-mini-dot{background:#ffffff}
+
+/* 팝업 */
+html[data-theme="light"] .modal{background:#ffffff;border-color:#e5e8eb;color:#191f28}
+html[data-theme="light"] .modal-bg{background:rgba(0,0,0,.4)}
+html[data-theme="light"] .m-close{background:#f2f4f6;border-color:#e5e8eb;color:#4e5968}
+html[data-theme="light"] .m-close:active{background:#e5e8eb}
+html[data-theme="light"] .mkv-row{border-bottom-color:#f2f4f6}
+
+/* 잠금·토스트 */
+html[data-theme="light"] .lock input[type=password]{background:#ffffff;border-color:#d1d6db;color:#191f28}
+html[data-theme="light"] .lock button.go{color:#ffffff}
+html[data-theme="light"] .toast{background:#191f28;border-color:#191f28;color:#ffffff}
+html[data-theme="light"] nav.dock{background:rgba(255,255,255,.92);border-color:#e5e8eb;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+
+/* 추이 표(현재 미사용, 라이트 대비 유지) */
+html[data-theme="light"] .tr-table th{border-bottom-color:#e5e8eb}
+html[data-theme="light"] .tr-table td{border-bottom-color:#f2f4f6}
+html[data-theme="light"] .tr-table tbody tr:hover{background:#f9fafb}
+html[data-theme="light"] .tr-table tbody tr.sel td{background:#f2f4f6}
