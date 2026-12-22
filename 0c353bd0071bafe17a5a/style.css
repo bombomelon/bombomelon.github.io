@@ -779,3 +779,51 @@ body{padding-top:env(safe-area-inset-top)}
   .hold-sec .hrow .nm{font-size:13.5px}
   .hold-sec .hrow .nm .acct-tag{font-size:9.5px;padding:1px 4px}
 }
+
+/* ========== v9: PC 요약 카드 하단 총자산 미니 추이 (모바일 숨김) ========== */
+.sc-mini{display:none}
+@media (min-width: 960px){
+  .sum-card{justify-content:flex-start}
+  .sc-mini{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.08)}
+  .sc-mini-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .sc-mini-t{display:flex;align-items:center;gap:8px;font-size:14.5px;color:var(--tx)}
+  .sc-mini-t small{font-size:12px;color:var(--tx3);margin-left:2px}
+  .sc-mini-d{font-size:12.5px;white-space:nowrap}
+  .sc-mini-plot{position:relative;flex:1 1 auto;min-height:150px;margin-top:10px}
+  .sc-mini-svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .sc-mini-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:#17171a;border:2px solid #ebc258;transform:translate(-50%,-50%);pointer-events:none;display:none}
+  .sc-mini-tip{
+    position:absolute;top:2px;display:none;pointer-events:none;z-index:2;
+    background:rgba(20,20,22,.94);border:1px solid rgba(255,255,255,.12);border-radius:10px;
+    padding:6px 10px;font-size:12px;line-height:1.45;white-space:nowrap;color:var(--tx2);
+  }
+  .sc-mini-tip b{display:block;color:var(--tx);font-weight:500}
+  .sc-mini-tip span{display:block}
+  .sc-mini-x{position:relative;height:18px;margin-top:2px;font-size:11.5px;color:var(--tx3)}
+  .sc-mini-x span{position:absolute;top:0;white-space:nowrap}
+  .sc-mini-x span.mid{transform:translateX(-50%)}
+  .sc-mini-x span.end{transform:translateX(-100%)}
+  .sc-mini-legend{display:flex;align-items:center;gap:14px;margin-top:6px;font-size:12px;color:var(--tx2)}
+  .sc-mini-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .sc-mini-legend i.ev{background:#ebc258}
+  .sc-mini-legend i.co{background:#8d97ab}
+  .sc-mini-legend .rng{margin-left:auto;color:var(--tx3);white-space:nowrap}
+}
+
+/* ========== v9: 자산 추이 평가금·원금 금액/증감 열 정렬 ========== */
+.trend-sec .card .tr-metric{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:12px}
+.trend-sec .tr-mr{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;column-gap:12px;text-align:right}
+.trend-sec .tr-mv{grid-column:1;white-space:nowrap}
+.trend-sec .tr-md{grid-column:2;margin-top:0;white-space:nowrap;text-align:right}
+@media (max-width: 959px){
+  .trend-sec .tr-mr{grid-template-columns:minmax(0,1fr);row-gap:3px}
+  .trend-sec .tr-md{grid-column:1}
+}
+/* PC: 두 행을 하나의 그리드로 묶어 [라벨][금액][증감] 열 폭을 공유 → 금액·증감이 같은 세로선에 정렬 */
+@media (min-width: 960px){
+  .trend-sec .tr-metrics{grid-column:1;display:grid;grid-template-columns:96px max-content max-content;column-gap:14px;align-items:baseline;row-gap:14px;justify-content:start}
+  .trend-sec .tr-metrics .tr-metric{display:contents}
+  .trend-sec .tr-metrics .tr-mr{display:contents}
+  .trend-sec .tr-metrics .tr-mv{grid-column:2;text-align:right;white-space:nowrap}
+  .trend-sec .tr-metrics .tr-md{grid-column:3;text-align:left;white-space:nowrap;margin-top:0}
+}

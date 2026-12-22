@@ -877,7 +877,108 @@ function openGroupModal(group, D, V, live) {
 }
 
 // ---------- 1. 요약 카드 ----------
-function summaryCardView(V) {
+
+// ---------- PC 전용: 요약 카드 하단 총자산 미니 추이 (모바일에서는 CSS로 숨김) ----------
+let miniSel = -1; // 하단 자산 추이 섹션 상태(trSelIdx 등)와 분리
+function summaryMiniTrendEl(D, V) {
+  const all = buildTrendPoints(D, V); // 실제 일별 총자산 기록 + 오늘 실시간 총자산
+  const pts = all.slice(-66);         // 최근 3개월(거래일 약 65일 + 오늘)
+  const box = el("div", { class: "sc-mini num" });
+  if (pts.length < 2) return box;
+  const n = pts.length;
+  if (miniSel < 0 || miniSel >= n) miniSel = n - 1;
+  const first = pts[0], last = pts[n - 1];
+  const diff = last.ev - first.ev;
+  const dpct = first.ev ? (diff / first.ev) * 100 : 0;
+  const md = dt => Number(dt.slice(5, 7)) + "/" + Number(dt.slice(8, 10));
+
+  const W = 600, H = 190, L = 8, R = 8, T = 14, B = 26;
+  const evs = pts.map(p => p.ev);
+  const costs = pts.map(p => p.cost);
+  const minV = Math.min(...evs, ...costs), maxV = Math.max(...evs, ...costs);
+  const pad = (maxV - minV) * 0.14 || (maxV * 0.02) || 1e7;
+  const lo = minV - pad, hi = maxV + pad;
+  const x = i => L + (i * (W - L - R)) / (n - 1);
+  const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+
+  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", class: "sc-mini-svg" });
+  const defs = sv("defs");
+  const g = sv("linearGradient", { id: "scmini_g", x1: 0, y1: 0, x2: 0, y2: 1 });
+  g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", "stop-opacity": ".30" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
+  defs.append(g); svg.append(defs);
+  for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "rgba(255,255,255,.07)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
+  const coD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.cost).toFixed(1)).join(" ");
+  const evD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.ev).toFixed(1)).join(" ");
+  svg.append(sv("path", { d: evD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#scmini_g)" }));
+  svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.4, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+  svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+  const vline = sv("line", { y1: T, y2: H - B, stroke: "rgba(255,255,255,.28)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
+  svg.append(vline);
+  svg.append(sv("circle", { cx: x(n - 1), cy: y(last.ev), r: 4, fill: "#17171a", stroke: "#ebc258", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+
+  const tip = el("div", { class: "sc-mini-tip num" });
+  const dot = el("div", { class: "sc-mini-dot" });
+  const plot = el("div", { class: "sc-mini-plot" }, svg, dot, tip);
+
+  const pctX = i => (x(i) / W) * 100;
+  function place(i, showTip) {
+    const px = pctX(i);
+    vline.setAttribute("x1", x(i).toFixed(1)); vline.setAttribute("x2", x(i).toFixed(1));
+    vline.style.display = showTip ? "" : "none";
+    dot.style.display = showTip ? "" : "none";
+    dot.style.left = px + "%";
+    dot.style.top = (y(pts[i].ev) / H) * 100 + "%";
+    if (!showTip) { tip.style.display = "none"; return; }
+    const p = pts[i];
+    const prev = i > 0 ? pts[i - 1] : (all.length > n ? all[all.length - n - 1] : null);
+    const dd = prev ? p.ev - prev.ev : null;
+    tip.replaceChildren(
+      el("b", {}, Number(p.dt.slice(5, 7)) + "월 " + Number(p.dt.slice(8, 10)) + "일"),
+      el("span", {}, "총자산 " + won(p.ev)),
+      dd != null ? el("span", { class: dir(dd) }, "전일 대비 " + sgn(dd)) : null
+    );
+    tip.style.display = "block";
+    tip.style.left = Math.max(0, Math.min(100, px)) + "%";
+    tip.style.transform = px < 18 ? "translateX(0)" : px > 82 ? "translateX(-100%)" : "translateX(-50%)";
+  }
+  place(n - 1, false);
+  vline.style.display = "none";
+
+  const pick = ev => {
+    const r = svg.getBoundingClientRect();
+    const rel = ((ev.clientX - r.left) / r.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((rel - L) / (W - L - R)) * (n - 1))));
+    miniSel = i; place(i, true);
+  };
+  svg.addEventListener("pointermove", pick);
+  svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); pick(e); });
+  svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") { miniSel = n - 1; place(n - 1, false); } });
+
+  // X축 날짜 라벨: 시작·중간·끝 3개
+  const mid = Math.round((n - 1) / 2);
+  const axis = el("div", { class: "sc-mini-x" },
+    el("span", { style: "left:" + pctX(0) + "%" }, md(first.dt)),
+    el("span", { class: "mid", style: "left:" + pctX(mid) + "%" }, md(pts[mid].dt)),
+    el("span", { class: "end", style: "left:" + pctX(n - 1) + "%" }, md(last.dt))
+  );
+
+  box.append(
+    el("div", { class: "sc-mini-head" },
+      el("div", { class: "sc-mini-t" }, el("span", { class: "tr-dot ev" }), "총자산 추이", el("small", {}, "최근 3개월")),
+      el("div", { class: "sc-mini-d " + dir(diff) }, md(first.dt) + " 대비 " + sgn(diff) + " (" + pct(dpct) + ")")
+    ),
+    plot,
+    axis,
+    el("div", { class: "sc-mini-legend" },
+      el("span", {}, el("i", { class: "ev" }), "평가금"),
+      el("span", {}, el("i", { class: "co" }), "원금"),
+      el("span", { class: "rng" }, "최고 " + shortEok(Math.max(...evs)) + " · 최저 " + shortEok(Math.min(...evs)))
+    )
+  );
+  return box;
+}
+
+function summaryCardView(V, D) {
   const ratio = V.collateralRatio;
   const amt = n => Math.round(n).toLocaleString("ko-KR");
   return el("section", { class: "card sum-card" },
@@ -891,7 +992,8 @@ function summaryCardView(V) {
       el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "주식담보대출"), el("div", { class: "sc-v" }, won(V.loan))),
       el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "순자산"), el("div", { class: "sc-v" }, won(V.netAsset))),
       ratio != null ? el("div", { class: "sc-cell" }, el("div", { class: "sc-k" }, "담보비율 (NH 일반)"), el("div", { class: "sc-v" }, ratio.toFixed(2) + "%")) : null
-    )
+    ),
+    D ? summaryMiniTrendEl(D, V) : null
   );
 }
 
@@ -954,10 +1056,13 @@ function trendTabView(D, V, live) {
       const byM = new Map();
       for (const m of (Array.isArray(D.trendMonthly) ? D.trendMonthly : [])) byM.set(m.ym, { dt: m.ym + "-01", ev: m.ev, cost: m.cost });
       for (const p of allDaily) byM.set(p.dt.slice(0, 7), p); // 일별 기록의 월 마지막 값(최신 월은 실시간) 우선
-      return [...byM.entries()].map(([ym, p]) => {
+      const months = [...byM.entries()].map(([ym, p]) => {
         const mNum = Number(ym.slice(5, 7));
         return { key: ym, title: mNum + "월 투자", xLab: String(mNum), compName: mNum + "월", ev: p.ev, cost: p.cost };
       });
+      // 기간 선택 바: 1개월=최근 2개월(비교 가능), 3개월=최근 4개월, 6개월=최근 7개월, 전체=전체
+      const maxM = { "1m": 2, "3m": 4, "6m": 7, all: 9999 }[trRange] || 9999;
+      return months.slice(-maxM);
     }
     const maxDays = { "1m": 22, "3m": 65, "6m": 130, all: 9999 }[trRange] || 22;
     const sliced = allDaily.slice(-maxDays);
@@ -1018,6 +1123,10 @@ function trendTabView(D, V, live) {
     // Selected vertical dashed line + circles
     const sx = x(trSelIdx);
     svg.append(sv("line", { x1: sx, x2: sx, y1: T, y2: H - B, stroke: "rgba(255,255,255,.22)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
+    if (n === 1) {
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].cost), r: 3.6, fill: "#171d2b", stroke: "#9aa4b8", "stroke-width": 2 }));
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].ev), r: 4, fill: "#171d2b", stroke: "#ebc258", "stroke-width": 2.2 }));
+    }
     svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 3.6, fill: "#171d2b", stroke: "#9aa4b8", "stroke-width": 2 }));
     svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 4, fill: "#171d2b", stroke: "#ebc258", "stroke-width": 2.2 }));
 
@@ -1068,6 +1177,7 @@ function trendTabView(D, V, live) {
           )
         )
       ),
+      el("div", { class: "tr-metrics" },
       el("div", { class: "tr-metric num" },
         el("div", { class: "tr-ml" }, el("span", { class: "tr-dot ev" }), "평가금"),
         el("div", { class: "tr-mr" },
@@ -1081,14 +1191,15 @@ function trendTabView(D, V, live) {
           el("div", { class: "tr-mv" }, won(cur.cost)),
           prev ? el("div", { class: "tr-md " + dir(coDiff) }, prev.compName + "보다 " + sgn(coDiff) + "(" + pct(coPct) + ")") : null
         )
+      )
       ),
       chartBox,
       trendTableEl(pts),
-      trMode === "daily" ? el("div", { class: "tr-pbar" },
+      el("div", { class: "tr-pbar" },
         [["1m", "1개월"], ["3m", "3개월"], ["6m", "6개월"], ["all", "전체"]].map(([k, lb]) =>
           el("button", { class: trRange === k ? "on" : "", onclick: () => { trRange = k; trSelIdx = -1; draw(); } }, lb)
         )
-      ) : ""
+      )
     );
   }
 
@@ -1434,7 +1545,7 @@ function renderApp(D, live, onRefresh, onLock) {
       statusPillsEl(V, live),
       el("button", { class: "ib", "aria-label": "잠금", onclick: onLock }, lockIcon())
     ),
-    summaryCardView(V),
+    summaryCardView(V, D),
     mixTabView(D, V, live),
     holdingsTabView(D, V, live),
     trendTabView(D, V, live)
