@@ -876,8 +876,8 @@ body{padding-top:env(safe-area-inset-top)}
 
 /* ========== v14: 차트 색상 변수(다크 기본값 = 기존 색상 그대로) ========== */
 :root{
-  --ch-shade:rgba(255,255,255,.045);
-  --ch-shade-line:rgba(255,255,255,.1);
+  --ch-shade:rgba(255,255,255,.03);
+  --ch-shade-line:rgba(255,255,255,.07);
   --ch-muted:#838fa8;
   --ch-ref:rgba(255,255,255,.22);
   --ch-ref-tx:#8c96ad;
@@ -894,6 +894,11 @@ body{padding-top:env(safe-area-inset-top)}
   --ch-pt-bg:#171d2b;
   --ch-pill:#f0f3fa;
   --ch-pill-tx:#111520;
+  --ch-g0:.30;
+  --ch-g1:.10;
+  --ch-glow:.18;
+  --tr-g0:.26;
+  --tr-g1:.08;
   --donut-k:#94949a;
   --donut-v:#f2f2f4;
 }
@@ -919,8 +924,8 @@ body{padding-top:env(safe-area-inset-top)}
   --gold:#d9a514;
   --gold2:#c2930f;
   --accent:#3182f6;
-  --ch-shade:rgba(0,0,0,.035);
-  --ch-shade-line:rgba(0,0,0,.1);
+  --ch-shade:rgba(15,23,42,.028);
+  --ch-shade-line:rgba(15,23,42,.07);
   --ch-muted:#6b7684;
   --ch-ref:rgba(0,0,0,.25);
   --ch-ref-tx:#6b7684;
@@ -937,6 +942,11 @@ body{padding-top:env(safe-area-inset-top)}
   --ch-pt-bg:#ffffff;
   --ch-pill:#191f28;
   --ch-pill-tx:#ffffff;
+  --ch-g0:.22;
+  --ch-g1:.07;
+  --ch-glow:.14;
+  --tr-g0:.20;
+  --tr-g1:.06;
   --donut-k:#8b95a1;
   --donut-v:#191f28;
 }
@@ -1237,3 +1247,15 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   }
 
 }
+
+/* v26 차트 고급화: 축 눈금·기준선 라벨·구간 라벨 */
+.ch-axis-label{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;letter-spacing:.1px}
+.ch-ref-label{font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--ch-dot-bg);stroke-width:3px;stroke-linejoin:round}
+.ch-zone{font-weight:500}
+.sc-mini-end{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:#ebc258}
+.sc-mini-end-glow{width:13px;height:13px;opacity:var(--ch-glow)}
+.sc-mini-end-dot{width:8px;height:8px;box-sizing:border-box;border:1.5px solid var(--mini-dot-bg,#17171a)}
+html[data-theme="light"] .sc-mini-end-dot{border-color:#ffffff}
+.sc-mini-dot{width:8px;height:8px;border-width:1.5px}
+.ch-ref-badge{fill:#161618;fill-opacity:.88}
+html[data-theme="light"] .ch-ref-badge{fill:#ffffff;fill-opacity:.9}

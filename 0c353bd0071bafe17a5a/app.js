@@ -793,6 +793,25 @@ const PERIOD_META = {
 const holdingModalSyncs = new Set();
 function syncOpenHoldingModals() { for (const fn of [...holdingModalSyncs]) { try { fn(); } catch {} } }
 
+// SVG viewBox 확대/축소와 무관하게 점 반지름을 실제 CSS 픽셀 기준으로 맞춘다
+function fitPxRadii(svg) {
+  const apply = () => {
+    const vb = svg.viewBox?.baseVal;
+    const w = svg.getBoundingClientRect().width;
+    if (!vb || !vb.width || !w) return;
+    const k = vb.width / w; // viewBox 단위 / CSS px
+    svg.querySelectorAll("[data-rpx]").forEach(c => c.setAttribute("r", (parseFloat(c.getAttribute("data-rpx")) * k).toFixed(2)));
+  };
+  apply();
+  requestAnimationFrame(apply);
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(apply);
+    ro.observe(svg);
+    svg._pxRo = ro;
+  }
+}
+const NS = "non-scaling-stroke";
+
 function openHoldingModal(h0, D, V0, live) {
   let h = h0, V = V0;
   const periods = h.isUsd ? ["pre", "1d", "1w", "1m", "3m", "6m", "1y", "all"] : ["1d", "1w", "1m", "3m", "6m", "1y", "all"];
@@ -883,7 +902,11 @@ function openHoldingModal(h0, D, V0, live) {
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H });
     const defs = sv("defs");
     const grad = sv("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
-    grad.append(sv("stop", { offset: "0%", "stop-color": strokeCol, "stop-opacity": ".36" }), sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" }));
+    grad.append(
+      sv("stop", { offset: "0%", "stop-color": strokeCol, style: "stop-opacity:var(--ch-g0)" }),
+      sv("stop", { offset: "45%", "stop-color": strokeCol, style: "stop-opacity:var(--ch-g1)" }),
+      sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" })
+    );
     defs.append(grad); svg.append(defs);
 
     if (fixed && spec.shades) {
@@ -893,10 +916,10 @@ function openHoldingModal(h0, D, V0, live) {
       }
       for (const b of [60, 450]) {
         const sx = L + (b / spec.span) * (W - L - R);
-        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
+        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       }
       for (const [c, txt] of spec.zones || []) {
-        const t = sv("text", { x: L + (c / spec.span) * (W - L - R), y: 11, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 9 });
+        const t = sv("text", { x: L + (c / spec.span) * (W - L - R), y: 11, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 8.5, "letter-spacing": 0.3, opacity: 0.85 });
         t.textContent = txt; t.setAttribute("class", "ch-zone");
         svg.append(t);
       }
@@ -904,7 +927,7 @@ function openHoldingModal(h0, D, V0, live) {
       if (spec.shadeFrom != null) {
         const sx = L + (spec.shadeFrom / spec.span) * (W - L - R);
         svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
-        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
+        svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
         if (spec.shadeLabel) {
           const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
           svg.append(tR);
@@ -918,7 +941,7 @@ function openHoldingModal(h0, D, V0, live) {
     } else if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
       const sx = x(ch.splitIdx);
       svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
-      svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 1 }));
+      svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       if (ch.splitLabels) {
         if (curP === "pre") {
           const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
@@ -933,21 +956,34 @@ function openHoldingModal(h0, D, V0, live) {
 
     if (refVal >= lo && refVal <= hi) {
       const ry = y(refVal);
-      svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2.5 2.5" }));
-      const rt = sv("text", { x: W - R - 2, y: Math.max(22, ry - 4), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9.5 });
+      svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS }));
+      const rt = sv("text", { x: W - R - 2, y: Math.max(22, ry - 5), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9, "letter-spacing": 0.1 });
+      rt.setAttribute("class", "ch-ref-label");
       rt.textContent = refCaption;
       svg.append(rt);
+      // v26: 가격선이 라벨을 가로질러도 읽히도록 라벨 뒤에 배경색 배지를 깐다 (화면 픽셀 기준 여백)
+      try {
+        const bb = rt.getBBox();
+        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
+        const px = 4 * k, py = 2 * k;
+        const bg = sv("rect", { class: "ch-ref-badge", x: bb.x - px, y: bb.y - py, width: bb.width + px * 2, height: bb.height + py * 2, rx: 3 * k, ry: 3 * k });
+        svg.insertBefore(bg, rt);
+        rt._badge = bg;
+      } catch (e) {}
     }
 
     const i0 = idxMap[0], iN = idxMap[idxMap.length - 1];
     if (idxMap.length >= 2) {
       const pathD = idxMap.map((i, k) => (k ? "L" : "M") + x(i).toFixed(1) + " " + y(vals[i]).toFixed(1)).join(" ");
       svg.append(sv("path", { d: pathD + " L" + x(iN).toFixed(1) + " " + (H - B) + " L" + x(i0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + gid + ")" }));
-      svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
     } else if (idxMap.length === 1) {
-      svg.append(sv("line", { x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: H - B, stroke: strokeCol, "stroke-width": 2 }));
+      svg.append(sv("line", { x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: H - B, stroke: strokeCol, "stroke-width": 1.6, "vector-effect": NS }));
     }
-    svg.append(sv("circle", { cx: x(iN), cy: y(vals[iN]), r: 3.8, fill: "var(--ch-dot-bg)", stroke: strokeCol, "stroke-width": 2 }));
+    svg.append(sv("circle", { class: "ch-end-glow", cx: x(iN), cy: y(vals[iN]), r: 6.8, "data-rpx": 6.8, fill: strokeCol, opacity: "var(--ch-glow)" }));
+    svg.append(sv("circle", { class: "ch-end-dot", cx: x(iN), cy: y(vals[iN]), r: 3.2, "data-rpx": 3.2, fill: strokeCol, stroke: "var(--ch-dot-bg)", "stroke-width": 1.5, "vector-effect": NS }));
+    // v26: 기준선 라벨·배지를 가격선 위로 올려 선이 글자를 가로지르지 않게 한다
+    { const rt0 = svg.querySelector(".ch-ref-label"); if (rt0) { if (rt0._badge) svg.append(rt0._badge); svg.append(rt0); } }
 
     if (fixed) {
       for (const [off, lb, anchor0] of spec.ticks) {
@@ -955,6 +991,7 @@ function openHoldingModal(h0, D, V0, live) {
         // NXT 08:00~20:00 축: 09:00 눈금은 08:00과 가까워 오른쪽으로 붙여 겹침 방지
         const anchor = spec.zones && lb === "09:00" ? "start" : anchor0;
         const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": spec.zones ? 9 : 9.5 });
+        xt.setAttribute("class", "ch-axis-label");
         xt.textContent = lb;
         svg.append(xt);
       }
@@ -964,14 +1001,16 @@ function openHoldingModal(h0, D, V0, live) {
         const idx = Math.round((k * (n - 1)) / Math.max(1, tickCount - 1));
         const anchor = k === 0 ? "start" : k === tickCount - 1 ? "end" : "middle";
         const xt = sv("text", { x: x(idx), y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": 9.5 });
+        xt.setAttribute("class", "ch-axis-label");
         xt.textContent = ch.labels[idx] || "";
         svg.append(xt);
       }
     }
 
-    const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
-    const crossDot = sv("circle", { r: 4.5, fill: strokeCol, stroke: "var(--ch-cross-dot)", "stroke-width": 1.8, visibility: "hidden" });
-    svg.append(crossLine, crossDot);
+    const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS, visibility: "hidden" });
+    const crossGlow = sv("circle", { r: 6, "data-rpx": 6, fill: strokeCol, opacity: "var(--ch-glow)", visibility: "hidden" });
+    const crossDot = sv("circle", { r: 3.2, "data-rpx": 3.2, fill: strokeCol, stroke: "var(--ch-dot-bg)", "stroke-width": 1.5, "vector-effect": NS, visibility: "hidden" });
+    svg.append(crossLine, crossGlow, crossDot);
 
     const scrub = ev => {
       const rect = svg.getBoundingClientRect();
@@ -980,10 +1019,11 @@ function openHoldingModal(h0, D, V0, live) {
       for (const i of idxMap) { const dd = Math.abs(x(i) - px); if (dd < best) { best = dd; idx = i; } }
       crossLine.setAttribute("x1", x(idx)); crossLine.setAttribute("x2", x(idx)); crossLine.setAttribute("visibility", "visible");
       crossDot.setAttribute("cx", x(idx)); crossDot.setAttribute("cy", y(vals[idx])); crossDot.setAttribute("visibility", "visible");
+      crossGlow.setAttribute("cx", x(idx)); crossGlow.setAttribute("cy", y(vals[idx])); crossGlow.setAttribute("visibility", "visible");
       hoverNow = idx;
       updateHeader(ch, idx);
     };
-    const clearScrub = () => { hoverNow = -1; crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
+    const clearScrub = () => { hoverNow = -1; crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); crossGlow.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
     svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); scrub(e); });
     svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) scrub(e); });
     svg.addEventListener("pointerup", clearScrub);
@@ -991,6 +1031,19 @@ function openHoldingModal(h0, D, V0, live) {
     svg.addEventListener("pointerleave", clearScrub);
 
     chartWrap.append(svg);
+    fitPxRadii(svg);
+    requestAnimationFrame(() => {
+      const rt = svg.querySelector(".ch-ref-label"), bg = rt && rt._badge;
+      if (!bg) return;
+      try {
+        const bb = rt.getBBox();
+        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
+        const px = 4 * k, py = 2 * k;
+        bg.setAttribute("x", bb.x - px); bg.setAttribute("y", bb.y - py);
+        bg.setAttribute("width", bb.width + px * 2); bg.setAttribute("height", bb.height + py * 2);
+        bg.setAttribute("rx", 3 * k); bg.setAttribute("ry", 3 * k);
+      } catch (e) {}
+    });
     if (loading) chartWrap.append(el("div", { class: "m-chart-loading" }, "실시간 갱신 중"));
   }
 
@@ -1182,7 +1235,7 @@ function summaryMiniTrendEl(D, V) {
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", class: "sc-mini-svg" });
     const defs = sv("defs");
     const g = sv("linearGradient", { id: "scmini_g", x1: 0, y1: 0, x2: 0, y2: 1 });
-    g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", "stop-opacity": ".30" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
+    g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g0)" }), sv("stop", { offset: "50%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g1)" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
     defs.append(g); svg.append(defs);
     for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--ch-grid)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
     const f1 = v => v.toFixed(1);
@@ -1190,18 +1243,22 @@ function summaryMiniTrendEl(D, V) {
     const evD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.ev))).join(" ");
     if (n > 1) {
       svg.append(sv("path", { d: evD + " L" + f1(x(n - 1)) + " " + (H - B) + " L" + f1(x(0)) + " " + (H - B) + " Z", fill: "url(#scmini_g)" }));
-      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.4, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
-      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.15, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     } else {
       svg.append(sv("circle", { cx: x(0), cy: y(first.cost), r: 4, fill: "#8d97ab" }));
     }
     const vline = sv("line", { y1: T, y2: H - B, stroke: "var(--ch-vline)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
     svg.append(vline);
-    svg.append(sv("circle", { cx: x(n - 1), cy: y(last.ev), r: 4, fill: "var(--mini-dot-bg)", stroke: "#ebc258", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+    // v26: 끝점은 SVG 밖 HTML 점으로 그려 가로 늘림(preserveAspectRatio none) 왜곡 없이 작고 동그랗게
+    const pctX0 = i => (x(i) / W) * 100;
+    const endGlow = el("div", { class: "sc-mini-end sc-mini-end-glow" });
+    const endDot = el("div", { class: "sc-mini-end sc-mini-end-dot" });
+    for (const e of [endGlow, endDot]) { e.style.left = pctX0(n - 1) + "%"; e.style.top = (y(last.ev) / H) * 100 + "%"; }
 
     const tip = el("div", { class: "sc-mini-tip num" });
     const dot = el("div", { class: "sc-mini-dot" });
-    const plot = el("div", { class: "sc-mini-plot" }, svg, dot, tip);
+    const plot = el("div", { class: "sc-mini-plot" }, svg, endGlow, endDot, dot, tip);
     const pctX = i => (x(i) / W) * 100;
 
     function place(i, showTip) {
@@ -1395,7 +1452,7 @@ function trendTabView(D, V, live) {
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H });
     const defs = sv("defs");
     const g = sv("linearGradient", { id: "trg", x1: 0, y1: 0, x2: 0, y2: 1 });
-    g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", "stop-opacity": ".32" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
+    g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g0)" }), sv("stop", { offset: "50%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g1)" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
     defs.append(g); svg.append(defs);
 
     // Top/bottom gridlines + Y labels
@@ -1414,19 +1471,20 @@ function trendTabView(D, V, live) {
     const evD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.ev).toFixed(1)).join(" ");
     if (n > 1) {
       svg.append(sv("path", { d: evD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#trg)" }));
-      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.25, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
+      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
     }
 
     // Selected vertical dashed line + circles
     const sx = x(trSelIdx);
     svg.append(sv("line", { x1: sx, x2: sx, y1: T, y2: H - B, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 2" }));
     if (n === 1) {
-      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].cost), r: 3.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 2 }));
-      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].ev), r: 4, fill: "var(--ch-pt-bg)", stroke: "#ebc258", "stroke-width": 2.2 }));
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].cost), r: 2.6, "data-rpx": 2.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 1.4, "vector-effect": NS }));
+      svg.append(sv("circle", { cx: x(0), cy: y(pts[0].ev), r: 3, "data-rpx": 3, fill: "var(--ch-pt-bg)", stroke: "#ebc258", "stroke-width": 1.5, "vector-effect": NS }));
     }
-    svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 3.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 2 }));
-    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 4, fill: "var(--ch-pt-bg)", stroke: "#ebc258", "stroke-width": 2.2 }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.cost), r: 2.6, "data-rpx": 2.6, fill: "var(--ch-pt-bg)", stroke: "#9aa4b8", "stroke-width": 1.4, "vector-effect": NS }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 6.2, "data-rpx": 6.2, fill: "#ebc258", opacity: "var(--ch-glow)" }));
+    svg.append(sv("circle", { cx: sx, cy: y(cur.ev), r: 3, "data-rpx": 3, fill: "#ebc258", stroke: "var(--ch-pt-bg)", "stroke-width": 1.5, "vector-effect": NS }));
 
     // X-axis ticks + active white pill
     const maxTicks = trMode === "monthly" ? n : Math.min(6, n);
@@ -1459,6 +1517,7 @@ function trendTabView(D, V, live) {
     svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); pick(e); });
     svg.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") pick(e); });
 
+    fitPxRadii(svg);
     const chartBox = el("div", { class: "tr-chart-wrap" }, svg);
 
     card.replaceChildren(
