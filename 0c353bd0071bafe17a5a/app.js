@@ -139,7 +139,8 @@ function initLiveState(D) {
 
 // ---------- 국내주식 NXT(넥스트레이드) 확장: Cloudflare Worker 중계 → 네이버 시세·분봉 ----------
 const KR_PROXY = "https://kr-nxt-proxy.henry841202.workers.dev";
-const krProxyOk = tk => /^\d{6}$/.test(String(tk || ""));
+// 국내 KRX 코드: 숫자 6자리 + 영숫자 6자리 ETF(숫자 1개 이상, 예: 0183J0·0162Z0)
+const krProxyOk = tk => /^(?=.*\d)[0-9A-Z]{6}$/.test(String(tk || "").trim().toUpperCase());
 function krLocalMs(s) {
   s = String(s);
   return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10) - 9, +s.slice(10, 12), +(s.slice(12, 14) || 0));
