@@ -872,14 +872,14 @@ function openHoldingModal(h0, D, V0, live) {
     }
     updateHeader(ch, -1);
 
-    // v27: 야후 파이낸스 스타일 — 우측 Y축(가격 눈금·전일종가/현재가 배지), 기준선 위 상승색·아래 하락색 분할
-    const W = 380, H = 205, L = 4, R = 72, T = 14, B = 24, PR = W - R;
+    // v29: 우측 Y축 금액 영역 제거, v26처럼 가로 전체 폭 + 차트 내부 기준선 라벨. 기준선 위 상승색·아래 하락색 분할(야후 스타일)은 유지
+    const W = 380, H = 205, L = 8, R = 10, T = 18, B = 24, PR = W - R;
     const vals = ch.values, n = vals.length;
     const isDay = ["pre", "1d"].includes(curP);
     // 1일(주간·프리 포함): 전일 종가, 다기간(1주~전체): 기간 시작가
     const refRaw = isDay ? (syncQuote() && h.livePx - h.dayChgUnit > 0 ? h.livePx - h.dayChgUnit : (ch.ref ?? null)) : vals[0];
     const refVal = Number.isFinite(refRaw) && refRaw > 0 ? refRaw : null;
-    const axFmt = v => h.isUsd ? usd(v) : Math.round(v).toLocaleString("ko-KR");
+    const refCaption = (isDay ? "전일 종가 " : curP === "1w" ? "1주 전 종가 " : "기간 시작 ") + fmtPx(refVal);
 
     let minV = Math.min(...vals), maxV = Math.max(...vals);
     if (refVal != null && refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
@@ -905,8 +905,6 @@ function openHoldingModal(h0, D, V0, live) {
     const isUp = ch.chg >= 0;
     const UP = "var(--ch-up)", DN = "var(--ch-dn)";
     const strokeCol = isUp ? UP : DN;
-    const curUp = splitRef ? curVal >= refVal : isUp;
-    const curCol = curUp ? UP : DN;
     const endCol = splitRef ? (vals[iN] >= refVal ? UP : DN) : strokeCol;
     const uid = "yh_" + Math.random().toString(36).slice(2, 8);
 
@@ -925,7 +923,7 @@ function openHoldingModal(h0, D, V0, live) {
         svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       }
       for (const [c, txt] of spec.zones || []) {
-        const t = sv("text", { x: L + (c / spec.span) * (PR - L), y: 9, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 8.5, "letter-spacing": 0.3, opacity: 0.85 });
+        const t = sv("text", { x: L + (c / spec.span) * (PR - L), y: 11, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 8.5, "letter-spacing": 0.3, opacity: 0.85 });
         t.textContent = txt; t.setAttribute("class", "ch-zone");
         svg.append(t);
       }
@@ -935,12 +933,12 @@ function openHoldingModal(h0, D, V0, live) {
         svg.append(sv("rect", { x: sx, y: 0, width: PR - sx, height: H - B, fill: "var(--ch-shade)" }));
         svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
         if (spec.shadeLabel) {
-          const tR = sv("text", { x: PR - 2, y: 9, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
+          const tR = sv("text", { x: PR - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
           svg.append(tR);
         }
         if (spec.splitLabels) {
-          const tL = sv("text", { x: L + 2, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
-          const tM = sv("text", { x: sx + 5, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
+          const tM = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
           svg.append(tL, tM);
         }
       }
@@ -950,11 +948,11 @@ function openHoldingModal(h0, D, V0, live) {
       svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       if (ch.splitLabels) {
         if (curP === "pre") {
-          const tL = sv("text", { x: L + 2, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
-          const tR = sv("text", { x: sx + 5, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
+          const tR = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tL, tR);
         } else {
-          const tR = sv("text", { x: PR - 2, y: 9, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tR = sv("text", { x: PR - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tR);
         }
       }
@@ -991,16 +989,29 @@ function openHoldingModal(h0, D, V0, live) {
       svg.append(sv("line", { class: "ch-line", x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: splitRef ? ry : H - B, stroke: endCol, "stroke-width": 1.45, "vector-effect": NS }));
     }
 
-    // 기준선(전일 종가/기간 시작가): 얇은 진회색 점선
+    // 기준선(전일 종가/기간 시작가): 얇은 점선 + v26 스타일 차트 내부 라벨(배경 배지)
     if (splitRef) {
-      svg.append(sv("line", { class: "ch-base-line", x1: L, x2: PR, y1: ry, y2: ry, stroke: "var(--ch-base)", "stroke-width": 1, "stroke-dasharray": "2 2.5", "vector-effect": NS }));
+      svg.append(sv("line", { class: "ch-base-line", x1: L, x2: PR, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS }));
+      const rt = sv("text", { x: PR - 2, y: Math.max(22, ry - 5), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9, "letter-spacing": 0.1 });
+      rt.setAttribute("class", "ch-ref-label");
+      rt.textContent = refCaption;
+      svg.append(rt);
+      try {
+        const bb = rt.getBBox();
+        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
+        const px = 4 * k, py = 2 * k;
+        const bg = sv("rect", { class: "ch-ref-badge", x: bb.x - px, y: bb.y - py, width: bb.width + px * 2, height: bb.height + py * 2, rx: 3 * k, ry: 3 * k });
+        svg.insertBefore(bg, rt);
+        rt._badge = bg;
+      } catch (e) {}
     }
-    // 현재가 수평 점선 (현재가가 기준선 대비 상승이면 빨강, 하락이면 파랑)
     const cyEnd = y(curVal);
-    svg.append(sv("line", { class: "ch-cur-line", x1: L, x2: PR, y1: cyEnd, y2: cyEnd, stroke: curCol, "stroke-width": 1, "stroke-dasharray": "2 2.5", opacity: 0.75, "vector-effect": NS }));
 
-    // 끝점: 작은 솔리드 점
+    // 끝점: 은은한 글로우 + 작은 솔리드 점
+    svg.append(sv("circle", { class: "ch-end-glow", cx: x(iN), cy: cyEnd, r: 6.5, "data-rpx": 6.5, fill: endCol, opacity: "var(--ch-glow)" }));
     svg.append(sv("circle", { class: "ch-end-dot", cx: x(iN), cy: cyEnd, r: 3, "data-rpx": 3, fill: endCol }));
+    // 기준선 라벨·배지를 가격선 위로 올려 선이 글자를 가로지르지 않게 한다
+    { const rt0 = svg.querySelector(".ch-ref-label"); if (rt0) { if (rt0._badge) svg.append(rt0._badge); svg.append(rt0); } }
 
     // X축 눈금
     if (fixed) {
@@ -1023,82 +1034,6 @@ function openHoldingModal(h0, D, V0, live) {
         svg.append(xt);
       }
     }
-
-    // 우측 Y축: 가격 눈금 4~5개
-    const yTicks = [];
-    {
-      const raw = (hi - lo) / 4.2;
-      const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
-      const nrm = raw / mag;
-      const step = (nrm <= 1 ? 1 : nrm <= 2 ? 2 : nrm <= 2.5 ? 2.5 : nrm <= 5 ? 5 : 10) * mag;
-      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) {
-        const yy = y(v);
-        if (yy < T - 4 || yy > H - B + 2) continue;
-        const t = sv("text", { class: "ch-ytick", x: W - 3, y: yy, "text-anchor": "end", "dominant-baseline": "central", fill: "var(--ch-ytick)", "font-size": 9.5 });
-        t.textContent = axFmt(v);
-        svg.append(t);
-        yTicks.push({ el: t, y: yy });
-      }
-    }
-
-    // 우측 Y축 배지: 기준선(다크 차콜) · 현재가(상승 빨강/하락 파랑)
-    const mkBadge = (cls, val, fill) => {
-      const g = sv("g", { class: "ch-badge " + cls });
-      const rc = sv("rect", { x: PR + 3, width: W - PR - 4, height: 10, rx: 2.5, fill });
-      const t = sv("text", { x: W - 4, "text-anchor": "end", "dominant-baseline": "central", fill: "#ffffff", "font-size": 9.5, "font-weight": 600 });
-      t.textContent = axFmt(val);
-      g.append(rc, t); svg.append(g);
-      return { g, rc, t, y: 0 };
-    };
-    const refBadge = splitRef ? mkBadge("ch-badge-ref", refVal, "var(--ch-badge-ref)") : null;
-    const curBadge = mkBadge("ch-badge-cur", curVal, curCol);
-    if (refBadge) refBadge.y = ry;
-    curBadge.y = cyEnd;
-
-    const layoutAxis = () => {
-      const wpx = svg.getBoundingClientRect().width;
-      if (!wpx) return;
-      const k = W / wpx; // viewBox 단위 / CSS px
-      const bh = 16 * k, gap = 18 * k, half = bh / 2;
-      const top = half + 1 * k, bot = H - B - half + 5 * k;
-      const clamp = v => Math.max(top, Math.min(bot, v));
-      let cY = clamp(curBadge.y), rY = refBadge ? clamp(refBadge.y) : null;
-      if (refBadge && Math.abs(rY - cY) < gap) {
-        // 현재가 배지 우선, 기준선 배지를 밀어 겹침 방지
-        if (rY <= cY) { rY = cY - gap; if (rY < top) { rY = top; cY = Math.min(bot, rY + gap); } }
-        else { rY = cY + gap; if (rY > bot) { rY = bot; cY = Math.max(top, rY - gap); } }
-      }
-      const place = (b, yy) => {
-        b.rc.setAttribute("y", (yy - half).toFixed(2)); b.rc.setAttribute("height", bh.toFixed(2));
-        b.rc.setAttribute("rx", (2.5 * k).toFixed(2));
-        b.t.setAttribute("y", (yy + 0.3 * k).toFixed(2));
-        b.placed = yy;
-      };
-      place(curBadge, cY);
-      if (refBadge) place(refBadge, rY);
-      const spans = [[cY - half, cY + half]];
-      if (refBadge) spans.push([rY - half, rY + half]);
-      for (const tk of yTicks) {
-        let th = 12 * k;
-        try { const bb = tk.el.getBBox(); if (bb.height > 0) th = bb.height; } catch (e) {}
-        const hide = spans.some(([a, b]) => tk.y + th * 0.55 > a - 1 * k && tk.y - th * 0.55 < b + 1 * k);
-        tk.el.setAttribute("visibility", hide ? "hidden" : "visible");
-      }
-      // 배지 글자가 길면 글자 크기를 줄여 잘리지 않게
-      for (const b of [curBadge, refBadge]) {
-        if (!b) continue;
-        try {
-          b.t.removeAttribute("font-size");
-          const tw = b.t.getComputedTextLength();
-          const avail = (W - PR - 4) - 7 * k;
-          if (tw > avail && tw > 0) b.t.setAttribute("font-size", (9.5 * avail / tw).toFixed(2));
-        } catch (e) {}
-      }
-    };
-    layoutAxis();
-    requestAnimationFrame(layoutAxis);
-    if (typeof ResizeObserver !== "undefined") { const ro = new ResizeObserver(layoutAxis); ro.observe(svg); svg._axisRo = ro; }
-    if (document.fonts?.ready) document.fonts.ready.then(layoutAxis).catch(() => {});
 
     // 호버 십자선
     const crossLine = sv("line", { y1: 0, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS, visibility: "hidden" });
@@ -1128,6 +1063,20 @@ function openHoldingModal(h0, D, V0, live) {
 
     chartWrap.append(svg);
     fitPxRadii(svg);
+    const fitRefBadge = () => {
+      const rt = svg.querySelector(".ch-ref-label"), bg = rt && rt._badge;
+      if (!bg) return;
+      try {
+        const bb = rt.getBBox();
+        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
+        const px = 4 * k, py = 2 * k;
+        bg.setAttribute("x", bb.x - px); bg.setAttribute("y", bb.y - py);
+        bg.setAttribute("width", bb.width + px * 2); bg.setAttribute("height", bb.height + py * 2);
+        bg.setAttribute("rx", 3 * k); bg.setAttribute("ry", 3 * k);
+      } catch (e) {}
+    };
+    requestAnimationFrame(fitRefBadge);
+    if (document.fonts?.ready) document.fonts.ready.then(fitRefBadge).catch(() => {});
     if (loading) chartWrap.append(el("div", { class: "m-chart-loading" }, "실시간 갱신 중"));
   }
 

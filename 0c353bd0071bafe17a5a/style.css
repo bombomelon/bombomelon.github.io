@@ -1260,21 +1260,15 @@ html[data-theme="light"] .sc-mini-end-dot{border-color:#ffffff}
 .ch-ref-badge{fill:#161618;fill-opacity:.88}
 html[data-theme="light"] .ch-ref-badge{fill:#ffffff;fill-opacity:.9}
 
-/* v27 종목 팝업 차트: 야후 파이낸스 스타일 (기준선 분할 색상·우측 Y축·배지·배지) */
+/* v27/v29 종목 팝업 차트: 야후 파이낸스 스타일 기준선 분할 색상 */
 :root{
   --ch-up:#f04452;
   --ch-dn:#3b82f6;
   --ch-base:rgba(214,220,232,.55);
-  --ch-badge-ref:#3a404c;
-  --ch-ytick:#8a94a8;
 }
 html[data-theme="light"]{
   --ch-up:#d92b3a;
   --ch-dn:#1d63dc;
   --ch-base:rgba(40,46,58,.55);
-  --ch-badge-ref:#22262e;
-  --ch-ytick:#6b7684;
 }
 .m-chart-wrap svg.ch-yahoo text{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-.ch-badge text{letter-spacing:-.1px}
-.m-chart-wrap .m-chart-loading{right:76px}
