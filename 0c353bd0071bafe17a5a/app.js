@@ -282,7 +282,7 @@ function buildKrNxtChart(info, quote) {
   const statusTxt = quote?.statusDetail || krNxtStatus(info);
   let status = statusTxt + " · " + won(last) + " (시가 " + won(op) + ")";
   if (preOnly) status += " · 프리마켓 분봉 수집 전";
-  if (nxt && quote?.krAfter && quote.regClose && krSessionNow() !== "pre") status += " · 정규장 마감 " + won(quote.regClose);
+  if (nxt && quote?.krAfter && quote.regClose && ["after", "closed"].includes(krSessionNow())) status += " · 정규장 마감 " + won(quote.regClose);
   return {
     labels: sampled.map(r => fmtKstHM(r.t)), values: sampled.map(r => Math.round(r.c)),
     ts: sampled.map(r => r.t), tt: sampled.map(r => r.dt),
@@ -788,10 +788,16 @@ const PERIOD_META = {
   all: { label: "전체", refText: "전체 수익률" },
 };
 
-function openHoldingModal(h, D, V, live) {
+// 열려 있는 종목 팝업: 실시간 시세가 갱신되면 상단 가격·등락·보유 요약을 최신 값으로 다시 맞춘다
+const holdingModalSyncs = new Set();
+function syncOpenHoldingModals() { for (const fn of [...holdingModalSyncs]) { try { fn(); } catch {} } }
+
+function openHoldingModal(h0, D, V0, live) {
+  let h = h0, V = V0;
   const periods = h.isUsd ? ["pre", "1d", "1w", "1m", "3m", "6m", "1y", "all"] : ["1d", "1w", "1m", "3m", "6m", "1y", "all"];
   let curP = h.isUsd && (h.marketLabel === "프리마켓" || h.marketLabel === "주간거래") ? "pre" : "1d";
   let alive = true;
+  let shownCh = null, hoverNow = -1;
 
   const priceRow = el("div", { class: "m-price-row num" });
   const chgRow = el("div", { class: "m-chg-row num" });
@@ -837,6 +843,8 @@ function openHoldingModal(h, D, V, live) {
   }
 
   function renderChart(ch, loading = false) {
+    shownCh = ch && ch.values && ch.values.length >= 2 ? ch : null;
+    hoverNow = -1;
     chartWrap.replaceChildren();
     if (!ch || !ch.values || ch.values.length < 2) {
       chartWrap.append(el("div", { style: "height:180px;display:grid;place-items:center;color:var(--tx3);font-size:13px" }, loading ? "차트 불러오는 중..." : "차트 데이터 없음"));
@@ -971,9 +979,10 @@ function openHoldingModal(h, D, V, live) {
       for (const i of idxMap) { const dd = Math.abs(x(i) - px); if (dd < best) { best = dd; idx = i; } }
       crossLine.setAttribute("x1", x(idx)); crossLine.setAttribute("x2", x(idx)); crossLine.setAttribute("visibility", "visible");
       crossDot.setAttribute("cx", x(idx)); crossDot.setAttribute("cy", y(vals[idx])); crossDot.setAttribute("visibility", "visible");
+      hoverNow = idx;
       updateHeader(ch, idx);
     };
-    const clearScrub = () => { crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
+    const clearScrub = () => { hoverNow = -1; crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
     svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); scrub(e); });
     svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) scrub(e); });
     svg.addEventListener("pointerup", clearScrub);
@@ -1008,12 +1017,14 @@ function openHoldingModal(h, D, V, live) {
     renderChart(cached, !cached?.live);
     if (!cached?.live) {
       const fresh = await fetchLiveChart(D, live, h.ticker, h.isUsd, p);
+      if (alive) refreshHolding();
       if (alive && curP === p && fresh) renderChart(fresh, false);
       else if (alive && curP === p && cached) renderChart(cached, false);
+      else if (alive && shownCh && hoverNow < 0) updateHeader(shownCh, -1);
     }
   }
 
-  const kvRows = [
+  const kvRowsNow = () => [
     ["시세 구분", h.marketLabel],
     ["전일대비", el("span", { class: dir(h.dayChgPct) }, pct(h.dayChgPct))],
     ["평균단가", h.avgNum != null ? (h.isUsd ? usd(h.avgNum) : won(h.avgNum)) : (h.extra?.avg || "-")],
@@ -1023,6 +1034,29 @@ function openHoldingModal(h, D, V, live) {
     ["손익", el("span", { class: dir(h.livePnl) }, sgn(h.livePnl) + " (" + absPct(h.liveRet) + ")")],
     ["계좌", h.acct],
   ];
+  const kvRowsEl = rows => rows.map(([k, v]) => el("div", { class: "mkv-row" }, el("div", { class: "mkv-k" }, k), el("div", { class: "mkv-v" }, v)));
+  const mkvEl = el("div", { class: "mkv num" }, kvRowsEl(kvRowsNow()));
+
+  // 최신 live 시세 기준으로 이 종목(같은 티커·계좌)의 계산값을 다시 가져온다
+  function refreshHolding() {
+    if (!currentData || currentLive !== live) return;
+    const V2 = computeView(currentData, currentLive);
+    const h2 = V2.holdings.find(x => x.extra?.ticker === h0.extra?.ticker && x.acct === h0.acct && x.name === h0.name)
+      || V2.holdings.find(x => x.extra?.ticker === h0.extra?.ticker && x.acct === h0.acct);
+    if (!h2) return;
+    h = h2; V = V2;
+    mkvEl.replaceChildren(...kvRowsEl(kvRowsNow()));
+  }
+  function syncFromLive() {
+    if (!alive) return;
+    refreshHolding();
+    // 1일/주간·프리 탭에서 해당 종목의 최신 실시간 차트가 있으면 차트·상태 문구도 함께 교체
+    const latest = live.charts[h.ticker + ":" + curP];
+    if (["pre", "1d"].includes(curP) && latest?.live && latest !== shownCh) { renderChart(latest, false); return; }
+    // 호버(십자선) 중이면 호버 표시를 유지하고, 그 외에는 현재 탭 기준으로 상단만 다시 그림
+    if (shownCh && hoverNow < 0) updateHeader(shownCh, -1);
+  }
+  holdingModalSyncs.add(syncFromLive);
 
   mountFloatingModal(close => [
     el("div", { class: "m-head" },
@@ -1036,10 +1070,8 @@ function openHoldingModal(h, D, V, live) {
       el("button", { class: "m-close", "aria-label": "닫기", onclick: close }, "×")
     ),
     priceRow, chgRow, hlRow, statusEl, hoursEl, chartWrap, pbar,
-    el("div", { class: "mkv num" }, kvRows.map(([k, v]) =>
-      el("div", { class: "mkv-row" }, el("div", { class: "mkv-k" }, k), el("div", { class: "mkv-v" }, v))
-    ))
-  ], () => { alive = false; });
+    mkvEl
+  ], () => { alive = false; holdingModalSyncs.delete(syncFromLive); });
 
   selectPeriod(curP);
 }
@@ -1885,6 +1917,7 @@ function paintApp() {
   const y = locked ? savedScrollY : (window.scrollY || window.pageYOffset || 0);
   $app.replaceChildren(renderApp(currentData, currentLive, refresh, lock));
   if (!locked) window.scrollTo(0, y);
+  syncOpenHoldingModals();
 }
 
 async function showData(blob) {
