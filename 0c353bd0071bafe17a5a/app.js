@@ -872,14 +872,17 @@ function openHoldingModal(h0, D, V0, live) {
     }
     updateHeader(ch, -1);
 
-    const W = 380, H = 205, L = 8, R = 10, T = 18, B = 24;
+    // v27: 야후 파이낸스 스타일 — 우측 Y축(가격 눈금·전일종가/현재가 배지), 기준선 위 상승색·아래 하락색 분할
+    const W = 380, H = 205, L = 4, R = 72, T = 14, B = 24, PR = W - R;
     const vals = ch.values, n = vals.length;
-    const useAvgRef = ["1m", "3m", "6m", "1y", "all"].includes(curP) && h.avgNum != null;
-    const refVal = useAvgRef ? h.avgNum : (ch.ref ?? vals[0]);
-    const refCaption = useAvgRef ? "평균단가 " + fmtPx(refVal) : (curP === "1w" ? "1주 전 종가 " : "전일 종가 ") + fmtPx(refVal);
+    const isDay = ["pre", "1d"].includes(curP);
+    // 1일(주간·프리 포함): 전일 종가, 다기간(1주~전체): 기간 시작가
+    const refRaw = isDay ? (syncQuote() && h.livePx - h.dayChgUnit > 0 ? h.livePx - h.dayChgUnit : (ch.ref ?? null)) : vals[0];
+    const refVal = Number.isFinite(refRaw) && refRaw > 0 ? refRaw : null;
+    const axFmt = v => h.isUsd ? usd(v) : Math.round(v).toLocaleString("ko-KR");
 
     let minV = Math.min(...vals), maxV = Math.max(...vals);
-    if (refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
+    if (refVal != null && refVal >= minV * 0.88 && refVal <= maxV * 1.12) { minV = Math.min(minV, refVal); maxV = Math.max(maxV, refVal); }
     const pad = (maxV - minV) * 0.1 || (maxV * 0.01) || 1;
     const lo = minV - pad, hi = maxV + pad;
     const spec = axisSpec(curP, h.isUsd, ch);
@@ -892,103 +895,117 @@ function openHoldingModal(h0, D, V0, live) {
     const idxMap = [];
     for (let i = 0; i < n; i++) if (!fixed || offs[i] != null) idxMap.push(i);
     const x = i => fixed
-      ? L + (Math.max(0, Math.min(spec.span, offs[i] ?? 0)) / spec.span) * (W - L - R)
-      : L + (i * (W - L - R)) / Math.max(1, n - 1);
+      ? L + (Math.max(0, Math.min(spec.span, offs[i] ?? 0)) / spec.span) * (PR - L)
+      : L + (i * (PR - L)) / Math.max(1, n - 1);
     const y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+    const i0 = idxMap[0], iN = idxMap[idxMap.length - 1];
+    const curVal = vals[iN];
+    const splitRef = refVal != null && refVal >= lo && refVal <= hi;
+    const ry = splitRef ? y(refVal) : null;
     const isUp = ch.chg >= 0;
-    const strokeCol = isUp ? "#e9635a" : "#5d98ff";
-    const gid = "cg_" + Math.random().toString(36).slice(2, 7);
+    const UP = "var(--ch-up)", DN = "var(--ch-dn)";
+    const strokeCol = isUp ? UP : DN;
+    const curUp = splitRef ? curVal >= refVal : isUp;
+    const curCol = curUp ? UP : DN;
+    const endCol = splitRef ? (vals[iN] >= refVal ? UP : DN) : strokeCol;
+    const uid = "yh_" + Math.random().toString(36).slice(2, 8);
 
-    const svg = sv("svg", { viewBox: "0 0 " + W + " " + H });
+    const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "ch-yahoo" });
     const defs = sv("defs");
-    const grad = sv("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
-    grad.append(
-      sv("stop", { offset: "0%", "stop-color": strokeCol, style: "stop-opacity:var(--ch-g0)" }),
-      sv("stop", { offset: "45%", "stop-color": strokeCol, style: "stop-opacity:var(--ch-g1)" }),
-      sv("stop", { offset: "100%", "stop-color": strokeCol, "stop-opacity": "0" })
-    );
-    defs.append(grad); svg.append(defs);
+    svg.append(defs);
 
+    // 세션 음영 (프리마켓·애프터마켓)
     if (fixed && spec.shades) {
       for (const [a, b] of spec.shades) {
-        const xa = L + (a / spec.span) * (W - L - R), xb = L + (b / spec.span) * (W - L - R);
+        const xa = L + (a / spec.span) * (PR - L), xb = L + (b / spec.span) * (PR - L);
         svg.append(sv("rect", { x: xa, y: 0, width: xb - xa, height: H - B, fill: "var(--ch-shade)" }));
       }
       for (const b of [60, 450]) {
-        const sx = L + (b / spec.span) * (W - L - R);
+        const sx = L + (b / spec.span) * (PR - L);
         svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       }
       for (const [c, txt] of spec.zones || []) {
-        const t = sv("text", { x: L + (c / spec.span) * (W - L - R), y: 11, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 8.5, "letter-spacing": 0.3, opacity: 0.85 });
+        const t = sv("text", { x: L + (c / spec.span) * (PR - L), y: 9, "text-anchor": "middle", fill: "var(--ch-muted)", "font-size": 8.5, "letter-spacing": 0.3, opacity: 0.85 });
         t.textContent = txt; t.setAttribute("class", "ch-zone");
         svg.append(t);
       }
     } else if (fixed) {
       if (spec.shadeFrom != null) {
-        const sx = L + (spec.shadeFrom / spec.span) * (W - L - R);
-        svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
+        const sx = L + (spec.shadeFrom / spec.span) * (PR - L);
+        svg.append(sv("rect", { x: sx, y: 0, width: PR - sx, height: H - B, fill: "var(--ch-shade)" }));
         svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
         if (spec.shadeLabel) {
-          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
+          const tR = sv("text", { x: PR - 2, y: 9, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = spec.shadeLabel;
           svg.append(tR);
         }
         if (spec.splitLabels) {
-          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
-          const tM = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = spec.splitLabels[0];
+          const tM = sv("text", { x: sx + 5, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tM.textContent = spec.splitLabels[1];
           svg.append(tL, tM);
         }
       }
     } else if (ch.splitIdx > 0 && ch.splitIdx < n - 1) {
       const sx = x(ch.splitIdx);
-      svg.append(sv("rect", { x: sx, y: 0, width: W - R - sx, height: H - B, fill: "var(--ch-shade)" }));
+      svg.append(sv("rect", { x: sx, y: 0, width: PR - sx, height: H - B, fill: "var(--ch-shade)" }));
       svg.append(sv("line", { x1: sx, x2: sx, y1: 0, y2: H - B, stroke: "var(--ch-shade-line)", "stroke-width": 0.75, "vector-effect": NS }));
       if (ch.splitLabels) {
         if (curP === "pre") {
-          const tL = sv("text", { x: L + 2, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
-          const tR = sv("text", { x: sx + 5, y: 11, fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tL = sv("text", { x: L + 2, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tL.textContent = ch.splitLabels[0];
+          const tR = sv("text", { x: sx + 5, y: 9, fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tL, tR);
         } else {
-          const tR = sv("text", { x: W - R - 2, y: 11, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
+          const tR = sv("text", { x: PR - 2, y: 9, "text-anchor": "end", fill: "var(--ch-muted)", "font-size": 9.5 }); tR.textContent = ch.splitLabels[1];
           svg.append(tR);
         }
       }
     }
 
-    if (refVal >= lo && refVal <= hi) {
-      const ry = y(refVal);
-      svg.append(sv("line", { x1: L, x2: W - R, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS }));
-      const rt = sv("text", { x: W - R - 2, y: Math.max(22, ry - 5), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9, "letter-spacing": 0.1 });
-      rt.setAttribute("class", "ch-ref-label");
-      rt.textContent = refCaption;
-      svg.append(rt);
-      // v26: 가격선이 라벨을 가로질러도 읽히도록 라벨 뒤에 배경색 배지를 깐다 (화면 픽셀 기준 여백)
-      try {
-        const bb = rt.getBBox();
-        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
-        const px = 4 * k, py = 2 * k;
-        const bg = sv("rect", { class: "ch-ref-badge", x: bb.x - px, y: bb.y - py, width: bb.width + px * 2, height: bb.height + py * 2, rx: 3 * k, ry: 3 * k });
-        svg.insertBefore(bg, rt);
-        rt._badge = bg;
-      } catch (e) {}
-    }
+    const mkGrad = (id, col, yA, yB, oA, oB) => {
+      const g = sv("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, y1: yA, x2: 0, y2: yB });
+      g.append(sv("stop", { offset: "0%", "stop-color": col, "stop-opacity": oA }), sv("stop", { offset: "100%", "stop-color": col, "stop-opacity": oB }));
+      defs.append(g);
+    };
+    const lineAttrs = col => ({ fill: "none", stroke: col, "stroke-width": 1.45, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS });
 
-    const i0 = idxMap[0], iN = idxMap[idxMap.length - 1];
     if (idxMap.length >= 2) {
       const pathD = idxMap.map((i, k) => (k ? "L" : "M") + x(i).toFixed(1) + " " + y(vals[i]).toFixed(1)).join(" ");
-      svg.append(sv("path", { d: pathD + " L" + x(iN).toFixed(1) + " " + (H - B) + " L" + x(i0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + gid + ")" }));
-      svg.append(sv("path", { d: pathD, fill: "none", stroke: strokeCol, "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
+      if (splitRef) {
+        const cu = sv("clipPath", { id: uid + "_u" }), cd = sv("clipPath", { id: uid + "_d" });
+        cu.append(sv("rect", { x: 0, y: 0, width: PR + 1, height: Math.max(0, ry) }));
+        cd.append(sv("rect", { x: 0, y: ry, width: PR + 1, height: Math.max(0, H - ry) }));
+        defs.append(cu, cd);
+        // 선에서 기준선까지 채움: 기준선 쪽이 옅어지는 그라데이션
+        mkGrad(uid + "_gu", UP, T, ry, 0.34, 0.04);
+        mkGrad(uid + "_gd", DN, ry, H - B, 0.04, 0.34);
+        const areaD = pathD + " L" + x(iN).toFixed(1) + " " + ry.toFixed(1) + " L" + x(i0).toFixed(1) + " " + ry.toFixed(1) + " Z";
+        svg.append(sv("path", { class: "ch-fill-up", d: areaD, fill: "url(#" + uid + "_gu)", "clip-path": "url(#" + uid + "_u)" }));
+        svg.append(sv("path", { class: "ch-fill-dn", d: areaD, fill: "url(#" + uid + "_gd)", "clip-path": "url(#" + uid + "_d)" }));
+        svg.append(sv("path", { class: "ch-line ch-line-up", d: pathD, ...lineAttrs(UP), "clip-path": "url(#" + uid + "_u)" }));
+        svg.append(sv("path", { class: "ch-line ch-line-dn", d: pathD, ...lineAttrs(DN), "clip-path": "url(#" + uid + "_d)" }));
+      } else {
+        mkGrad(uid + "_g", strokeCol, T, H - B, 0.26, 0);
+        svg.append(sv("path", { d: pathD + " L" + x(iN).toFixed(1) + " " + (H - B) + " L" + x(i0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#" + uid + "_g)" }));
+        svg.append(sv("path", { class: "ch-line", d: pathD, ...lineAttrs(strokeCol) }));
+      }
     } else if (idxMap.length === 1) {
-      svg.append(sv("line", { x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: H - B, stroke: strokeCol, "stroke-width": 1.6, "vector-effect": NS }));
+      svg.append(sv("line", { class: "ch-line", x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: splitRef ? ry : H - B, stroke: endCol, "stroke-width": 1.45, "vector-effect": NS }));
     }
-    svg.append(sv("circle", { class: "ch-end-glow", cx: x(iN), cy: y(vals[iN]), r: 6.8, "data-rpx": 6.8, fill: strokeCol, opacity: "var(--ch-glow)" }));
-    svg.append(sv("circle", { class: "ch-end-dot", cx: x(iN), cy: y(vals[iN]), r: 3.2, "data-rpx": 3.2, fill: strokeCol, stroke: "var(--ch-dot-bg)", "stroke-width": 1.5, "vector-effect": NS }));
-    // v26: 기준선 라벨·배지를 가격선 위로 올려 선이 글자를 가로지르지 않게 한다
-    { const rt0 = svg.querySelector(".ch-ref-label"); if (rt0) { if (rt0._badge) svg.append(rt0._badge); svg.append(rt0); } }
 
+    // 기준선(전일 종가/기간 시작가): 얇은 진회색 점선
+    if (splitRef) {
+      svg.append(sv("line", { class: "ch-base-line", x1: L, x2: PR, y1: ry, y2: ry, stroke: "var(--ch-base)", "stroke-width": 1, "stroke-dasharray": "2 2.5", "vector-effect": NS }));
+    }
+    // 현재가 수평 점선 (현재가가 기준선 대비 상승이면 빨강, 하락이면 파랑)
+    const cyEnd = y(curVal);
+    svg.append(sv("line", { class: "ch-cur-line", x1: L, x2: PR, y1: cyEnd, y2: cyEnd, stroke: curCol, "stroke-width": 1, "stroke-dasharray": "2 2.5", opacity: 0.75, "vector-effect": NS }));
+
+    // 끝점: 작은 솔리드 점
+    svg.append(sv("circle", { class: "ch-end-dot", cx: x(iN), cy: cyEnd, r: 3, "data-rpx": 3, fill: endCol }));
+
+    // X축 눈금
     if (fixed) {
       for (const [off, lb, anchor0] of spec.ticks) {
-        const tx = L + (off / spec.span) * (W - L - R) + (spec.zones && lb === "09:00" ? 3 : 0);
-        // NXT 08:00~20:00 축: 09:00 눈금은 08:00과 가까워 오른쪽으로 붙여 겹침 방지
+        const tx = L + (off / spec.span) * (PR - L) + (spec.zones && lb === "09:00" ? 3 : 0);
         const anchor = spec.zones && lb === "09:00" ? "start" : anchor0;
         const xt = sv("text", { x: tx, y: H - 6, "text-anchor": anchor, fill: "var(--ch-axis)", "font-size": spec.zones ? 9 : 9.5 });
         xt.setAttribute("class", "ch-axis-label");
@@ -1007,23 +1024,102 @@ function openHoldingModal(h0, D, V0, live) {
       }
     }
 
-    const crossLine = sv("line", { y1: T - 6, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS, visibility: "hidden" });
-    const crossGlow = sv("circle", { r: 6, "data-rpx": 6, fill: strokeCol, opacity: "var(--ch-glow)", visibility: "hidden" });
-    const crossDot = sv("circle", { r: 3.2, "data-rpx": 3.2, fill: strokeCol, stroke: "var(--ch-dot-bg)", "stroke-width": 1.5, "vector-effect": NS, visibility: "hidden" });
-    svg.append(crossLine, crossGlow, crossDot);
+    // 우측 Y축: 가격 눈금 4~5개
+    const yTicks = [];
+    {
+      const raw = (hi - lo) / 4.2;
+      const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+      const nrm = raw / mag;
+      const step = (nrm <= 1 ? 1 : nrm <= 2 ? 2 : nrm <= 2.5 ? 2.5 : nrm <= 5 ? 5 : 10) * mag;
+      for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) {
+        const yy = y(v);
+        if (yy < T - 4 || yy > H - B + 2) continue;
+        const t = sv("text", { class: "ch-ytick", x: W - 3, y: yy, "text-anchor": "end", "dominant-baseline": "central", fill: "var(--ch-ytick)", "font-size": 9.5 });
+        t.textContent = axFmt(v);
+        svg.append(t);
+        yTicks.push({ el: t, y: yy });
+      }
+    }
+
+    // 우측 Y축 배지: 기준선(다크 차콜) · 현재가(상승 빨강/하락 파랑)
+    const mkBadge = (cls, val, fill) => {
+      const g = sv("g", { class: "ch-badge " + cls });
+      const rc = sv("rect", { x: PR + 3, width: W - PR - 4, height: 10, rx: 2.5, fill });
+      const t = sv("text", { x: W - 4, "text-anchor": "end", "dominant-baseline": "central", fill: "#ffffff", "font-size": 9.5, "font-weight": 600 });
+      t.textContent = axFmt(val);
+      g.append(rc, t); svg.append(g);
+      return { g, rc, t, y: 0 };
+    };
+    const refBadge = splitRef ? mkBadge("ch-badge-ref", refVal, "var(--ch-badge-ref)") : null;
+    const curBadge = mkBadge("ch-badge-cur", curVal, curCol);
+    if (refBadge) refBadge.y = ry;
+    curBadge.y = cyEnd;
+
+    const layoutAxis = () => {
+      const wpx = svg.getBoundingClientRect().width;
+      if (!wpx) return;
+      const k = W / wpx; // viewBox 단위 / CSS px
+      const bh = 16 * k, gap = 18 * k, half = bh / 2;
+      const top = half + 1 * k, bot = H - B - half + 5 * k;
+      const clamp = v => Math.max(top, Math.min(bot, v));
+      let cY = clamp(curBadge.y), rY = refBadge ? clamp(refBadge.y) : null;
+      if (refBadge && Math.abs(rY - cY) < gap) {
+        // 현재가 배지 우선, 기준선 배지를 밀어 겹침 방지
+        if (rY <= cY) { rY = cY - gap; if (rY < top) { rY = top; cY = Math.min(bot, rY + gap); } }
+        else { rY = cY + gap; if (rY > bot) { rY = bot; cY = Math.max(top, rY - gap); } }
+      }
+      const place = (b, yy) => {
+        b.rc.setAttribute("y", (yy - half).toFixed(2)); b.rc.setAttribute("height", bh.toFixed(2));
+        b.rc.setAttribute("rx", (2.5 * k).toFixed(2));
+        b.t.setAttribute("y", (yy + 0.3 * k).toFixed(2));
+        b.placed = yy;
+      };
+      place(curBadge, cY);
+      if (refBadge) place(refBadge, rY);
+      const spans = [[cY - half, cY + half]];
+      if (refBadge) spans.push([rY - half, rY + half]);
+      for (const tk of yTicks) {
+        let th = 12 * k;
+        try { const bb = tk.el.getBBox(); if (bb.height > 0) th = bb.height; } catch (e) {}
+        const hide = spans.some(([a, b]) => tk.y + th * 0.55 > a - 1 * k && tk.y - th * 0.55 < b + 1 * k);
+        tk.el.setAttribute("visibility", hide ? "hidden" : "visible");
+      }
+      // 배지 글자가 길면 글자 크기를 줄여 잘리지 않게
+      for (const b of [curBadge, refBadge]) {
+        if (!b) continue;
+        try {
+          b.t.removeAttribute("font-size");
+          const tw = b.t.getComputedTextLength();
+          const avail = (W - PR - 4) - 7 * k;
+          if (tw > avail && tw > 0) b.t.setAttribute("font-size", (9.5 * avail / tw).toFixed(2));
+        } catch (e) {}
+      }
+    };
+    layoutAxis();
+    requestAnimationFrame(layoutAxis);
+    if (typeof ResizeObserver !== "undefined") { const ro = new ResizeObserver(layoutAxis); ro.observe(svg); svg._axisRo = ro; }
+    if (document.fonts?.ready) document.fonts.ready.then(layoutAxis).catch(() => {});
+
+    // 호버 십자선
+    const crossLine = sv("line", { y1: 0, y2: H - B, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS, visibility: "hidden" });
+    const crossH = sv("line", { class: "ch-cross-h", x1: L, x2: PR, stroke: "var(--ch-cross)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS, visibility: "hidden" });
+    const crossGlow = sv("circle", { r: 6, "data-rpx": 6, fill: endCol, opacity: "var(--ch-glow)", visibility: "hidden" });
+    const crossDot = sv("circle", { r: 3, "data-rpx": 3, fill: endCol, stroke: "var(--ch-dot-bg)", "stroke-width": 1.2, "vector-effect": NS, visibility: "hidden" });
+    svg.append(crossLine, crossH, crossGlow, crossDot);
 
     const scrub = ev => {
       const rect = svg.getBoundingClientRect();
       const px = ((ev.clientX - rect.left) / rect.width) * W;
       let idx = idxMap[0], best = Infinity;
       for (const i of idxMap) { const dd = Math.abs(x(i) - px); if (dd < best) { best = dd; idx = i; } }
+      const hc = splitRef ? (vals[idx] >= refVal ? UP : DN) : strokeCol;
       crossLine.setAttribute("x1", x(idx)); crossLine.setAttribute("x2", x(idx)); crossLine.setAttribute("visibility", "visible");
-      crossDot.setAttribute("cx", x(idx)); crossDot.setAttribute("cy", y(vals[idx])); crossDot.setAttribute("visibility", "visible");
-      crossGlow.setAttribute("cx", x(idx)); crossGlow.setAttribute("cy", y(vals[idx])); crossGlow.setAttribute("visibility", "visible");
+      crossH.setAttribute("y1", y(vals[idx])); crossH.setAttribute("y2", y(vals[idx])); crossH.setAttribute("visibility", "visible");
+      for (const c of [crossDot, crossGlow]) { c.setAttribute("cx", x(idx)); c.setAttribute("cy", y(vals[idx])); c.setAttribute("fill", hc); c.setAttribute("visibility", "visible"); }
       hoverNow = idx;
       updateHeader(ch, idx);
     };
-    const clearScrub = () => { hoverNow = -1; crossLine.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); crossGlow.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
+    const clearScrub = () => { hoverNow = -1; crossLine.setAttribute("visibility", "hidden"); crossH.setAttribute("visibility", "hidden"); crossDot.setAttribute("visibility", "hidden"); crossGlow.setAttribute("visibility", "hidden"); updateHeader(ch, -1); };
     svg.addEventListener("pointerdown", e => { svg.setPointerCapture?.(e.pointerId); scrub(e); });
     svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) scrub(e); });
     svg.addEventListener("pointerup", clearScrub);
@@ -1032,18 +1128,6 @@ function openHoldingModal(h0, D, V0, live) {
 
     chartWrap.append(svg);
     fitPxRadii(svg);
-    requestAnimationFrame(() => {
-      const rt = svg.querySelector(".ch-ref-label"), bg = rt && rt._badge;
-      if (!bg) return;
-      try {
-        const bb = rt.getBBox();
-        const k = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || svg.viewBox.baseVal.width);
-        const px = 4 * k, py = 2 * k;
-        bg.setAttribute("x", bb.x - px); bg.setAttribute("y", bb.y - py);
-        bg.setAttribute("width", bb.width + px * 2); bg.setAttribute("height", bb.height + py * 2);
-        bg.setAttribute("rx", 3 * k); bg.setAttribute("ry", 3 * k);
-      } catch (e) {}
-    });
     if (loading) chartWrap.append(el("div", { class: "m-chart-loading" }, "실시간 갱신 중"));
   }
 

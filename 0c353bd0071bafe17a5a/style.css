@@ -1259,3 +1259,38 @@ html[data-theme="light"] .sc-mini-end-dot{border-color:#ffffff}
 .sc-mini-dot{width:8px;height:8px;border-width:1.5px}
 .ch-ref-badge{fill:#161618;fill-opacity:.88}
 html[data-theme="light"] .ch-ref-badge{fill:#ffffff;fill-opacity:.9}
+
+/* v27 종목 팝업 차트: 야후 파이낸스 스타일 (기준선 분할 색상·우측 Y축·배지·기간 탭 바) */
+:root{
+  --ch-up:#f04452;
+  --ch-dn:#3b82f6;
+  --ch-base:rgba(214,220,232,.55);
+  --ch-badge-ref:#3a404c;
+  --ch-ytick:#8a94a8;
+}
+html[data-theme="light"]{
+  --ch-up:#d92b3a;
+  --ch-dn:#1d63dc;
+  --ch-base:rgba(40,46,58,.55);
+  --ch-badge-ref:#22262e;
+  --ch-ytick:#6b7684;
+}
+.m-chart-wrap svg.ch-yahoo text{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.ch-badge text{letter-spacing:-.1px}
+.m-chart-wrap .m-chart-loading{right:76px}
+
+.modal .pbar{
+  gap:0;padding:0;border-radius:8px;overflow:hidden;
+  background:transparent;border:1px solid #2c2c31;
+}
+.modal .pbar button{
+  border-radius:0;border-left:1px solid #2c2c31;
+  font-weight:500;padding:8px 2px;color:var(--tx2);
+}
+.modal .pbar button:first-child{border-left:0}
+.modal .pbar button.on{
+  background:rgba(59,130,246,.18);color:#8fbaff;font-weight:700;box-shadow:none;
+}
+html[data-theme="light"] .modal .pbar{background:#ffffff;border-color:#dfe3e8}
+html[data-theme="light"] .modal .pbar button{border-left-color:#e5e8eb;color:#4e5968}
+html[data-theme="light"] .modal .pbar button.on{background:#e8f1ff;color:#1b64da;font-weight:700;box-shadow:none}
