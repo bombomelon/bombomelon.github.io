@@ -1183,7 +1183,7 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
 @media (min-width: 640px) and (max-width: 759px){
   .pc-thead .pc-cells,
   .hold-sec .hrow{
-    grid-template-columns:minmax(118px,1.35fr) minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.76fr) minmax(0,.5fr);
+    grid-template-columns:minmax(118px,1.35fr) 56px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.76fr) minmax(0,.5fr);
     column-gap:5px;
   }
   .pc-thead .pc-cells{font-size:11px}
@@ -1205,7 +1205,7 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   @container holdsec (max-width: 830px){
     .pc-thead .pc-cells,
     .hold-sec .hrow{
-      grid-template-columns:minmax(124px,1.4fr) minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.5fr);
+      grid-template-columns:minmax(124px,1.4fr) 56px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.5fr);
       column-gap:6px;
     }
     .pc-c-qty,.pc-c-avg,.pc-thead .pc-c-qty,.pc-thead .pc-c-avg{display:none}
@@ -1230,7 +1230,7 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   @container holdsec (max-width: 700px){
     .pc-thead .pc-cells,
     .hold-sec .hrow{
-      grid-template-columns:minmax(104px,1.25fr) minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.48fr);
+      grid-template-columns:minmax(104px,1.25fr) 50px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.48fr);
       column-gap:4px;
     }
     .pc-thead .pc-cells{font-size:10.5px}
@@ -1333,3 +1333,20 @@ html:not([data-theme="light"]) .h-spark{--spark-pre:#9ca3af;--spark-div:rgba(190
 .h-spark{--spark-area:.2}
 html[data-theme="light"] .h-spark{--spark-area:.2}
 html:not([data-theme="light"]) .h-spark{--spark-area:.26}
+
+
+/* v33: 미니 차트는 PC·태블릿 표 레이아웃(폭 640px 이상)과 모바일 가로모드에서만 표시, 모바일 세로모드에서는 숨김 */
+@media (max-width: 639px) and (orientation: portrait){
+  .hold-sec .h-spark{display:none}
+  .hold-sec .hgroup:not(.cash-grp) .hrow{
+    grid-template-columns:auto minmax(0,1fr) auto;
+  }
+  .hold-sec .hgroup:not(.cash-grp) .hrow .nm{grid-column:2}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .r{grid-column:3}
+}
+@media (max-width: 639px) and (orientation: landscape){
+  .hold-sec .hgroup:not(.cash-grp) .hrow .h-spark{width:60px;height:22px}
+}
+
+/* v33: 미니 차트 끝점 — 얇은 선에 맞춰 작고 은은하게 */
+.h-spark-dot{width:3.8px;height:3.8px}

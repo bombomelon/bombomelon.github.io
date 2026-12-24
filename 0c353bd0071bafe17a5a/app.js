@@ -578,7 +578,7 @@ function sparkSvg(ch, isUsd, refOverride) {
   const path = (a, b) => { let d = ""; for (let i = a; i <= b; i++) d += (i === a ? "M" : "L") + f(x(i)) + " " + f(y(vals[i])); return d; };
   const st = a0 > 0 ? a0 - 1 : 0;
   const actD = path(st, n - 1);
-  const lineAttrs = c => ({ fill: "none", stroke: c, "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
+  const lineAttrs = c => ({ fill: "none", stroke: c, "stroke-width": 1.05, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
 
   // 앞쪽 회색 구간 + 구간 경계 세로 점선
   let s = 0;
@@ -586,9 +586,9 @@ function sparkSvg(ch, isUsd, refOverride) {
     let e = s;
     while (e + 1 < a0 && sess[e + 1] === sess[s]) e++;
     const end = Math.min(e + 1, n - 1);
-    if (end > s) svg.append(sv("path", { d: path(s, end), fill: "none", stroke: "var(--spark-pre)", "stroke-width": 1.3, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+    if (end > s) svg.append(sv("path", { d: path(s, end), fill: "none", stroke: "var(--spark-pre)", "stroke-width": 0.85, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     const dx = (x(e) + x(Math.min(e + 1, n - 1))) / 2;
-    svg.append(sv("line", { x1: f(dx), x2: f(dx), y1: 1, y2: H - 1, stroke: "var(--spark-div)", "stroke-width": 1, "stroke-dasharray": "1.5 2", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("line", { x1: f(dx), x2: f(dx), y1: 1, y2: H - 1, stroke: "var(--spark-div)", "stroke-width": 0.8, "stroke-dasharray": "1.5 2", "vector-effect": "non-scaling-stroke" }));
     s = e + 1;
   }
 
@@ -601,7 +601,7 @@ function sparkSvg(ch, isUsd, refOverride) {
     const areaD = actD + " L" + f(x(n - 1)) + " " + f(ry) + " L" + f(x(st)) + " " + f(ry) + " Z";
     svg.append(sv("path", { d: areaD, fill: UP, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_u)" }));
     svg.append(sv("path", { d: areaD, fill: DN, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_d)" }));
-    svg.append(sv("line", { x1: 0, x2: W, y1: f(ry), y2: f(ry), stroke: "var(--spark-ref)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("line", { x1: 0, x2: W, y1: f(ry), y2: f(ry), stroke: "var(--spark-ref)", "stroke-width": 0.8, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
     svg.append(sv("path", { d: actD, ...lineAttrs(UP), "clip-path": "url(#" + uid + "_u)" }));
     svg.append(sv("path", { d: actD, ...lineAttrs(DN), "clip-path": "url(#" + uid + "_d)" }));
   } else {
