@@ -525,6 +525,110 @@ async function fetchLiveChart(D, live, ticker, isUsd, period) {
   return null;
 }
 
+// ---------- v31: 보유종목 행 미니 일중 차트 (토스 스타일 스파크라인) ----------
+// 기존 1일 차트 조회(fetchLiveChart: 국내 KRX+NXT 프록시, 해외 CNBC 1D)와 live.charts 캐시를 그대로 쓰고,
+// 같은 티커는 한 번만 조회해 모든 계좌 행이 공유한다. 로딩 중·실패 시에는 빈 자리만 유지한다.
+const sparkStore = new Map(); // ticker -> { st: "loading"|"done"|"fail", data }
+function sparkSnapshot(D, tk) {
+  const s = D?.liveSnapshot?.tickers?.[tk]?.charts?.["1d"];
+  return s && Array.isArray(s.values) && s.values.length >= 2 ? s : null;
+}
+function sparkSlotEl(h) {
+  return el("div", { class: "h-spark", "data-tk": h.ticker, "data-usd": h.isUsd ? "1" : "0", "aria-hidden": "true" });
+}
+// 구간 구분: 0=앞쪽 장외(국내 프리마켓), 1=정규장, 2=뒤쪽 장외(국내 애프터마켓·미국 애프터마켓)
+function sparkSessions(ch, isUsd) {
+  const labs = Array.isArray(ch.labels) ? ch.labels : [];
+  return ch.values.map((_, i) => {
+    const m = hmOf(labs[i]);
+    if (m == null) return 1;
+    if (isUsd) return (m >= 6 * 60 && m <= 10 * 60 + 5) ? 2 : 1;
+    if (m < 9 * 60) return 0;
+    if (m > 15 * 60 + 30) return 2;
+    return 1;
+  });
+}
+function sparkSvg(ch, isUsd, refOverride) {
+  const vals = (ch.values || []).map(Number);
+  const n = vals.length;
+  if (n < 2 || vals.some(v => !Number.isFinite(v))) return null;
+  const W = 100, H = 40, PX = 2, PY = 4;
+  const refRaw = Number.isFinite(refOverride) && refOverride > 0 ? refOverride : +ch.ref;
+  const ref = Number.isFinite(refRaw) && refRaw > 0 ? refRaw : null;
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  if (ref != null && ref >= mn * 0.9 && ref <= mx * 1.1) { mn = Math.min(mn, ref); mx = Math.max(mx, ref); }
+  const pad = (mx - mn) * 0.12 || Math.abs(mx) * 0.005 || 1;
+  const lo = mn - pad, hi = mx + pad;
+  const x = i => PX + (i * (W - 2 * PX)) / (n - 1);
+  const y = v => PY + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * PY);
+  const sess = sparkSessions(ch, isUsd);
+  const lastS = sess[n - 1];
+  // 마지막(현재) 구간이 활성 구간, 그 앞 구간들은 차분한 회색
+  let a0 = 0;
+  while (a0 < n && sess[a0] !== lastS) a0++;
+  const f = v => v.toFixed(1);
+  const up = ref != null ? vals[n - 1] >= ref : !(ch.chg < 0);
+  const col = up ? "var(--ch-up)" : "var(--ch-dn)";
+  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", class: "h-spark-svg" });
+  const path = (a, b) => { let d = ""; for (let i = a; i <= b; i++) d += (i === a ? "M" : "L") + f(x(i)) + " " + f(y(vals[i])); return d; };
+  // 활성 구간 뒤 옅은 배경 띠
+  const bx = a0 > 0 ? (x(a0 - 1) + x(a0)) / 2 : 0;
+  svg.append(sv("rect", { x: f(bx), y: 0, width: f(W - bx), height: H, fill: col, opacity: "var(--spark-tint)" }));
+  if (ref != null && a0 === 0 && ref >= lo && ref <= hi) {
+    svg.append(sv("line", { x1: 0, x2: W, y1: f(y(ref)), y2: f(y(ref)), stroke: "var(--spark-ref)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
+  }
+  // 앞쪽 회색 구간 + 구간 경계 세로 점선
+  let s = 0;
+  while (s < a0) {
+    let e = s;
+    while (e + 1 < a0 && sess[e + 1] === sess[s]) e++;
+    const end = Math.min(e + 1, n - 1);
+    if (end > s) svg.append(sv("path", { d: path(s, end), fill: "none", stroke: "var(--spark-pre)", "stroke-width": 1.3, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+    const dx = (x(e) + x(Math.min(e + 1, n - 1))) / 2;
+    svg.append(sv("line", { x1: f(dx), x2: f(dx), y1: 1, y2: H - 1, stroke: "var(--spark-div)", "stroke-width": 1, "stroke-dasharray": "1.5 2", "vector-effect": "non-scaling-stroke" }));
+    s = e + 1;
+  }
+  const st = a0 > 0 ? a0 - 1 : 0;
+  svg.append(sv("path", { d: path(st, n - 1), fill: "none", stroke: col, "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+  const dot = el("i", { class: "h-spark-dot" });
+  dot.style.left = x(n - 1) + "%";
+  dot.style.top = (y(vals[n - 1]) / H) * 100 + "%";
+  dot.style.background = col;
+  return [svg, dot];
+}
+function sparkPaint(slot, D) {
+  const tk = slot.dataset.tk, isUsd = slot.dataset.usd === "1";
+  const rec = sparkStore.get(tk);
+  const ch = rec?.data || sparkSnapshot(D, tk);
+  if (!ch) { slot.replaceChildren(); return; }
+  try {
+    const q = currentLive?.quotes?.[tk];
+    const refQ = q && Number.isFinite(q.livePrice) && Number.isFinite(q.dayChg) ? q.livePrice - q.dayChg : null;
+    const r = sparkSvg(ch, isUsd, refQ);
+    slot.replaceChildren(...(r || []));
+  } catch { slot.replaceChildren(); }
+}
+function sparkFillAll(D, live) {
+  const slots = [...document.querySelectorAll(".hold-sec .h-spark[data-tk]")];
+  if (!slots.length || !live) return;
+  const groups = new Map();
+  for (const s of slots) { if (!groups.has(s.dataset.tk)) groups.set(s.dataset.tk, s.dataset.usd === "1"); }
+  for (const s of slots) sparkPaint(s, D);
+  for (const [tk, isUsd] of groups) {
+    let rec = sparkStore.get(tk);
+    if (rec && (rec.st === "loading" || rec.st === "done")) continue;
+    rec = { st: "loading", data: rec?.data || null };
+    sparkStore.set(tk, rec);
+    Promise.resolve().then(() => fetchLiveChart(D, live, tk, isUsd, "1d")).then(ch => {
+      if (ch && ch.values && ch.values.length >= 2) { rec.st = "done"; rec.data = ch; }
+      else rec.st = "fail";
+    }).catch(() => { rec.st = "fail"; }).then(() => {
+      if (!currentData) return;
+      for (const s of document.querySelectorAll('.hold-sec .h-spark[data-tk="' + CSS.escape(tk) + '"]')) sparkPaint(s, currentData);
+    });
+  }
+}
+
 // ---------- 실시간 포트폴리오 재계산 ----------
 function computeView(D, live) {
   const fx = live.fx || 1334.7;
@@ -1287,12 +1391,40 @@ function summaryMiniTrendEl(D, V) {
     const x = i => n > 1 ? L + (i * (W - L - R)) / (n - 1) : W / 2;
     const y = v => { const yy = T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B); return Number.isFinite(yy) ? yy : H / 2; };
 
+    // v31: 왼쪽 금액(Y축) 눈금 — 보기 좋은 간격으로 3~4개
+    const yticks = (() => {
+      const span = hi - lo;
+      if (!(span > 0)) return [];
+      const raw = span / 4;
+      const p10 = Math.pow(10, Math.floor(Math.log10(raw)));
+      let step = 10 * p10;
+      const mults = [1, 2, 2.5, 5, 10];
+      let mi = mults.findIndex(m => m * p10 >= raw * 0.999); if (mi < 0) mi = mults.length - 1;
+      const ticksFor = st => { const o = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + st * 1e-9 && o.length < 8; v += st) o.push(Math.round(v)); return o; };
+      let out = ticksFor(mults[mi] * p10);
+      // 눈금이 3개 미만이면 한 단계 작은 간격으로 (최대 5개)
+      while (out.length < 3 && mi > 0) { mi--; const t = ticksFor(mults[mi] * p10); if (t.length > 5) break; out = t; }
+      return out;
+    })();
+    const yfmt = (() => {
+      const unit = Math.max(...yticks.map(Math.abs), 0) >= 1e8 ? 1e8 : 1e4;
+      for (const d of [0, 1, 2]) {
+        const ls = yticks.map(v => (v / unit).toFixed(d));
+        if (new Set(ls).size === ls.length) return v => (v / unit).toFixed(d) + (unit === 1e8 ? "억" : "만");
+      }
+      return v => (v / unit).toFixed(2) + (unit === 1e8 ? "억" : "만");
+    })();
+
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", class: "sc-mini-svg" });
     const defs = sv("defs");
     const g = sv("linearGradient", { id: "scmini_g", x1: 0, y1: 0, x2: 0, y2: 1 });
     g.append(sv("stop", { offset: "0%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g0)" }), sv("stop", { offset: "50%", "stop-color": "#ebc258", style: "stop-opacity:var(--tr-g1)" }), sv("stop", { offset: "100%", "stop-color": "#ebc258", "stop-opacity": "0" }));
     defs.append(g); svg.append(defs);
-    for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--ch-grid)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
+    if (yticks.length) {
+      for (const v of yticks) { const yy = y(v); svg.append(sv("line", { x1: L, x2: W - R, y1: yy.toFixed(1), y2: yy.toFixed(1), stroke: "var(--ch-grid)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" })); }
+    } else {
+      for (const yy of [T, H - B]) svg.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--ch-grid)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" }));
+    }
     const f1 = v => v.toFixed(1);
     const coD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.cost))).join(" ");
     const evD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.ev))).join(" ");
@@ -1314,6 +1446,9 @@ function summaryMiniTrendEl(D, V) {
     const tip = el("div", { class: "sc-mini-tip num" });
     const dot = el("div", { class: "sc-mini-dot" });
     const plot = el("div", { class: "sc-mini-plot" }, svg, endGlow, endDot, dot, tip);
+    // v31: Y축 라벨은 HTML로 그려 SVG 확대와 무관하게 X축 날짜와 같은 크기로 보이게 한다
+    const yax = el("div", { class: "sc-mini-y", "aria-hidden": "true" }, ...yticks.map(v => el("span", { style: "top:" + ((y(v) / H) * 100).toFixed(2) + "%" }, yfmt(v))));
+    const prow = el("div", { class: "sc-mini-prow" }, yax, plot);
     const pctX = i => (x(i) / W) * 100;
 
     function place(i, showTip) {
@@ -1374,7 +1509,7 @@ function summaryMiniTrendEl(D, V) {
         el("div", { class: "sc-mini-t" }, el("span", { class: "tr-dot ev" }), "총자산 추이", el("small", {}, rangeTxt)),
         el("div", { class: "sc-mini-d " + (n > 1 ? dir(diff) : "") }, changeTxt)
       ),
-      plot,
+      prow,
       axis,
       el("div", { class: "sc-mini-legend" },
         el("span", {}, el("i", { class: "ev" }), "평가금"),
@@ -1853,6 +1988,7 @@ function holdingsTabView(D, V, live) {
           el("div", { class: "qty num" }, (h.extra?.qty || 0).toLocaleString("ko-KR") + "주")
         )
       ),
+      sparkSlotEl(h),
       el("div", { class: "r num" },
         el("div", { class: "v" }, topText),
         el("div", { class: "p " + dir(h.livePnl) }, pnlText),
@@ -1883,8 +2019,9 @@ function holdingsTabView(D, V, live) {
   }
   const pcHead = () => el("div", { class: "pc-thead" },
     el("div", { class: "pc-cells" },
-      el("div", { class: "pc-c pc-c-nm" }, "종목"),
-      ...["현재가", "등락률", "수량", "평단", "평가액", "전일대비 손익", "총손익", "수익률", "비중"].map((t, i) =>
+        el("div", { class: "pc-c pc-c-nm" }, "종목"),
+      el("div", { class: "pc-c pc-c-spark", "aria-hidden": "true" }),
+    ...["현재가", "등락률", "수량", "평단", "평가액", "전일대비 손익", "총손익", "수익률", "비중"].map((t, i) =>
         el("div", { class: "pc-c pc-c-" + ["px", "chg", "qty", "avg", "val", "day", "pnl", "ret", "wt"][i] }, t))
     )
   );
@@ -1896,13 +2033,14 @@ function holdingsTabView(D, V, live) {
     ];
     return el("div", { class: "hgroup cash-grp" },
       el("div", { class: "hg-head" }, el("span", { class: "hg-t" }, "현금성자산")),
-      el("div", { class: "pc-thead" }, el("div", { class: "pc-cells" }, el("div", { class: "pc-c pc-c-nm" }, "항목"), el("div", { class: "pc-c pc-c-val" }, "평가액"), el("div", { class: "pc-c pc-c-wt" }, "비중"))),
+      el("div", { class: "pc-thead" }, el("div", { class: "pc-cells" }, el("div", { class: "pc-c pc-c-nm" }, "항목"), el("div", { class: "pc-c pc-c-spark", "aria-hidden": "true" }), el("div", { class: "pc-c pc-c-val" }, "평가액"), el("div", { class: "pc-c pc-c-wt" }, "비중"))),
       el("div", { class: "hlist" }, rows.map(c =>
         el("div", { class: "hrow", style: "cursor:default" },
           el("div", { class: "l" },
             badgeEl({ bg: c.bg, fg: "#eff2f8", mark: c.mark, kind: "mono" }),
             el("div", { class: "info" }, el("div", { class: "nm" }, c.nm), el("div", { class: "qty num" }, c.sub))
           ),
+          el("div", { class: "h-spark h-spark-empty", "aria-hidden": "true" }),
           el("div", { class: "r num" }, el("div", { class: "v" }, c.val)),
           el("div", { class: "pc-cells num" },
             el("div", { class: "pc-c pc-c-val" }, c.val),
@@ -1958,6 +2096,7 @@ function holdingsTabView(D, V, live) {
   }
 
   draw();
+  queueMicrotask(() => { try { sparkFillAll(D, live); } catch {} });
   card.append(
     el("h2", { class: "htab-title" }, "보유종목"),
     sumBox,

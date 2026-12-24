@@ -705,13 +705,13 @@ body{padding-top:env(safe-area-inset-top)}
   .hg-head .hg-t{font-size:14.5px}
 
   .pc-thead{display:block;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
-  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:10px;align-items:center}
-  .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:8}
-  .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:10}
+  .pc-thead .pc-cells{display:grid;grid-template-columns:minmax(170px,1.5fr) 72px minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:10px;align-items:center}
+  .hgroup.cash-grp .pc-thead .pc-c-val{grid-column:9}
+  .hgroup.cash-grp .pc-thead .pc-c-wt{grid-column:11}
   .pc-thead .pc-cells{color:var(--tx3);font-size:12.5px}
   .hold-sec .hrow{
     display:grid;
-    grid-template-columns:minmax(170px,1.5fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);
+    grid-template-columns:minmax(170px,1.5fr) 72px minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);
     align-items:center;column-gap:10px;padding:12px 0;
   }
   .hold-sec .hrow .r{display:none}
@@ -723,8 +723,8 @@ body{padding-top:env(safe-area-inset-top)}
   .pc-c small{display:block;font-size:11.5px;margin-top:1px;opacity:.9}
   .pc-c-wt{color:var(--tx2)}
   .pc-c-chg{line-height:1.25}
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:8}
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:10}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:9}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:11}
 
   /* 자산 추이: 왼쪽 요약·차트 / 오른쪽 표 */
   .trend-sec .card{
@@ -760,7 +760,7 @@ body{padding-top:env(safe-area-inset-top)}
 }
 
 @media (min-width: 960px) and (max-width: 1150px){
-  .hold-sec .hrow{grid-template-columns:minmax(140px,1.3fr) minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:6px}
+  .hold-sec .hrow{grid-template-columns:minmax(140px,1.3fr) 64px minmax(0,.95fr) minmax(0,.8fr) minmax(0,.6fr) minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,.55fr);column-gap:6px}
   .pc-c{font-size:12.5px}
   .donut-wrap{gap:16px}
   .donut-svg{width:140px;height:140px}
@@ -1115,7 +1115,7 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   .pc-thead .pc-cells,
   .hold-sec .hrow{
     display:grid;
-    grid-template-columns:minmax(150px,1.7fr) minmax(0,1fr) minmax(0,.78fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,1.12fr) minmax(0,.74fr) minmax(0,.52fr);
+    grid-template-columns:minmax(150px,1.7fr) 64px minmax(0,1fr) minmax(0,.78fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,1.12fr) minmax(0,.74fr) minmax(0,.52fr);
     column-gap:8px;align-items:center;
   }
   .pc-c-qty,.pc-c-avg{display:none}
@@ -1133,23 +1133,23 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
   .pc-c-wt{color:var(--tx2)}
   .pc-c-chg{line-height:1.25}
   .hgroup.cash-grp .pc-thead .pc-c-val,
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:6}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:7}
   .hgroup.cash-grp .pc-thead .pc-c-wt,
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:8}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:9}
 }
 /* 넓은 가로 화면(900~959px): 수량·평단까지 모두 표시 */
 @media (min-width: 900px) and (max-width: 959px){
   .pc-thead .pc-cells,
   .hold-sec .hrow{
-    grid-template-columns:minmax(150px,1.6fr) minmax(0,1fr) minmax(0,.74fr) minmax(0,.6fr) minmax(0,.98fr) minmax(0,1.18fr) minmax(0,1.12fr) minmax(0,1.1fr) minmax(0,.72fr) minmax(0,.5fr);
+    grid-template-columns:minmax(150px,1.6fr) 64px minmax(0,1fr) minmax(0,.74fr) minmax(0,.6fr) minmax(0,.98fr) minmax(0,1.18fr) minmax(0,1.12fr) minmax(0,1.1fr) minmax(0,.72fr) minmax(0,.5fr);
     column-gap:7px;
   }
   .pc-c-qty,.pc-c-avg{display:block}
   .pc-thead .pc-c-qty,.pc-thead .pc-c-avg{display:block}
   .hgroup.cash-grp .pc-thead .pc-c-val,
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:8}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:9}
   .hgroup.cash-grp .pc-thead .pc-c-wt,
-  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:10}
+  .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:11}
 }
 
 /* ========== v22: v20 가로모드 2열 차트 팝업 복원 (원래 v20: 낮은 화면(스마트폰 가로모드) 차트 팝업 ========== */
@@ -1216,9 +1216,9 @@ html[data-theme="light"] .hold-sec .sum-box .sum-metric + .sum-metric{border-col
     .hold-sec .hrow .badge{width:30px;height:30px}
     .hold-sec .hrow .l{gap:8px}
     .hgroup.cash-grp .pc-thead .pc-c-val,
-    .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:6}
+    .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-val{grid-column:7}
     .hgroup.cash-grp .pc-thead .pc-c-wt,
-    .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:8}
+    .hold-sec .hgroup.cash-grp .hrow .pc-cells .pc-c-wt{grid-column:9}
     .hold-sec .sum-box{gap:16px;padding:12px 18px}
     .hold-sec .sum-box .sum-lead .sum-tot{font-size:23px}
     .hold-sec .sum-box .sum-metric{padding:2px 16px}
@@ -1272,3 +1272,59 @@ html[data-theme="light"]{
   --ch-base:rgba(40,46,58,.55);
 }
 .m-chart-wrap svg.ch-yahoo text{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+
+/* ========== v31: 보유종목 행 미니 일중 차트 ========== */
+.h-spark{
+  position:relative;flex:none;width:50px;height:26px;pointer-events:none;
+  --spark-pre:#5b6472;--spark-div:rgba(80,90,105,.55);--spark-ref:rgba(80,90,105,.38);--spark-tint:.11;
+}
+html[data-theme="light"] .h-spark{--spark-pre:#555e6b;--spark-div:rgba(70,80,95,.5);--spark-ref:rgba(70,80,95,.35);--spark-tint:.12}
+html:not([data-theme="light"]) .h-spark{--spark-pre:#9ca3af;--spark-div:rgba(190,198,210,.5);--spark-ref:rgba(190,198,210,.35);--spark-tint:.16}
+.h-spark-svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.h-spark-dot{position:absolute;width:5px;height:5px;border-radius:50%;transform:translate(-50%,-50%)}
+@media (max-width: 639px){
+  .hold-sec .hrow{gap:8px}
+  .hold-sec .hrow .h-spark{margin:0 2px}
+}
+@media (max-width: 360px){
+  .hold-sec .hrow .h-spark{width:44px;height:24px}
+}
+@media (min-width: 640px){
+  .hold-sec .hrow .h-spark{width:60px;height:28px;justify-self:center;align-self:center}
+}
+@media (min-width: 960px){
+  .hold-sec .hrow .h-spark{width:64px;height:28px}
+}
+
+/* ========== v31: 총자산 추이 왼쪽 금액(Y)축 ========== */
+.sc-mini-prow{display:flex;align-items:stretch;min-width:0;margin-top:10px}
+.sc-mini-prow .sc-mini-plot{margin-top:0;flex:1 1 auto;min-width:0}
+.sc-mini-y{position:relative;flex:none;width:40px;font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums;pointer-events:none}
+.sc-mini-y span{position:absolute;right:6px;transform:translateY(-50%);white-space:nowrap;line-height:1}
+.sc-mini-x{margin-left:40px}
+@media (min-width: 960px){
+  .sc-mini-prow{flex:1 1 auto;min-height:150px}
+  .sc-mini-prow .sc-mini-plot{min-height:150px}
+}
+@media (min-width: 640px) and (max-width: 959px){
+  .sc-mini-prow{flex:1 1 auto;min-height:120px}
+  .sc-mini-prow .sc-mini-plot{min-height:120px}
+}
+
+/* v31: 모바일 보유종목 행 — 종목명·수량은 원래 폭을 유지하고, 미니 차트는 수량 줄 오른쪽(금액 왼쪽)에 둔다 */
+@media (max-width: 639px){
+  .hold-sec .hgroup:not(.cash-grp) .hrow{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:8px;row-gap:1px;align-items:center;
+  }
+  .hold-sec .hgroup:not(.cash-grp) .hrow .l,
+  .hold-sec .hgroup:not(.cash-grp) .hrow .info{display:contents}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .badge{grid-column:1;grid-row:1 / span 2;align-self:center;margin-right:4px}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .nm{grid-column:2 / span 2;grid-row:1;align-self:end}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .qty{grid-column:2;grid-row:2;margin-top:0;align-self:center}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .h-spark{grid-column:3;grid-row:2;width:54px;height:22px;margin:0 2px 0 4px;align-self:center}
+  .hold-sec .hgroup:not(.cash-grp) .hrow .r{grid-column:4;grid-row:1 / span 2;align-self:center}
+}
+@media (max-width: 360px){
+  .hold-sec .hgroup:not(.cash-grp) .hrow .h-spark{width:46px;height:20px}
+}
