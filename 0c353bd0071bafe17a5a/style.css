@@ -1291,10 +1291,10 @@ html:not([data-theme="light"]) .h-spark{--spark-pre:#9ca3af;--spark-div:rgba(190
   .hold-sec .hrow .h-spark{width:44px;height:24px}
 }
 @media (min-width: 640px){
-  .hold-sec .hrow .h-spark{width:60px;height:28px;justify-self:center;align-self:center}
+  .hold-sec .hrow .h-spark{width:66px;height:30px;justify-self:center;align-self:center}
 }
 @media (min-width: 960px){
-  .hold-sec .hrow .h-spark{width:64px;height:28px}
+  .hold-sec .hrow .h-spark{width:72px;height:30px}
 }
 
 /* ========== v31: 총자산 추이 왼쪽 금액(Y)축 ========== */
@@ -1350,3 +1350,28 @@ html:not([data-theme="light"]) .h-spark{--spark-area:.26}
 
 /* v33: 미니 차트 끝점 — 얇은 선에 맞춰 작고 은은하게 */
 .h-spark-dot{width:3.8px;height:3.8px}
+
+/* v34: 미니 차트 가독성 — 부드러운 회색 앞 구간, 연한 기준선, 작은 끝점 + 은은한 후광 */
+html[data-theme="light"] .h-spark{--spark-pre:#a6aeb8;--spark-ref:rgba(90,100,115,.5)}
+html:not([data-theme="light"]) .h-spark{--spark-pre:#64748b;--spark-ref:rgba(170,180,195,.45)}
+.h-spark-dot{width:3.2px;height:3.2px;box-shadow:0 0 0 3px color-mix(in srgb, currentColor 18%, transparent)}
+@media (min-width: 640px) and (max-width: 959px){
+  .pc-thead .pc-cells, .hold-sec .hrow{grid-template-columns:minmax(150px,1.7fr) 72px minmax(0,1fr) minmax(0,.78fr) minmax(0,1.2fr) minmax(0,1.15fr) minmax(0,1.12fr) minmax(0,.74fr) minmax(0,.52fr)}
+}
+@media (min-width: 900px) and (max-width: 959px){
+  .pc-thead .pc-cells, .hold-sec .hrow{grid-template-columns:minmax(150px,1.6fr) 72px minmax(0,1fr) minmax(0,.74fr) minmax(0,.6fr) minmax(0,.98fr) minmax(0,1.18fr) minmax(0,1.12fr) minmax(0,1.1fr) minmax(0,.72fr) minmax(0,.5fr)}
+}
+@media (min-width: 640px) and (max-width: 759px){
+  .pc-thead .pc-cells, .hold-sec .hrow{grid-template-columns:minmax(118px,1.35fr) 70px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.76fr) minmax(0,.5fr)}
+}
+@media (min-width: 640px) and (max-width: 959px){
+  @container holdsec (max-width: 830px){
+    .pc-thead .pc-cells, .hold-sec .hrow{grid-template-columns:minmax(124px,1.4fr) 70px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.5fr)}
+  }
+  @container holdsec (max-width: 700px){
+    .pc-thead .pc-cells, .hold-sec .hrow{grid-template-columns:minmax(104px,1.25fr) 64px minmax(0,1.02fr) minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1.16fr) minmax(0,1.14fr) minmax(0,.74fr) minmax(0,.48fr)}
+  }
+}
+@media (max-width: 639px) and (orientation: landscape){
+  .hold-sec .hgroup:not(.cash-grp) .hrow .h-spark{width:64px;height:24px}
+}

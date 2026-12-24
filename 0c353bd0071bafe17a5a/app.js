@@ -552,7 +552,7 @@ function sparkSvg(ch, isUsd, refOverride) {
   const vals = (ch.values || []).map(Number);
   const n = vals.length;
   if (n < 2 || vals.some(v => !Number.isFinite(v))) return null;
-  const W = 100, H = 40, PX = 2, PY = 4;
+  const W = 100, H = 40, PX = 2, PY = 5;
   const refRaw = Number.isFinite(refOverride) && refOverride > 0 ? refOverride : +ch.ref;
   const ref = Number.isFinite(refRaw) && refRaw > 0 ? refRaw : null;
   let mn = Math.min(...vals), mx = Math.max(...vals);
@@ -578,7 +578,7 @@ function sparkSvg(ch, isUsd, refOverride) {
   const path = (a, b) => { let d = ""; for (let i = a; i <= b; i++) d += (i === a ? "M" : "L") + f(x(i)) + " " + f(y(vals[i])); return d; };
   const st = a0 > 0 ? a0 - 1 : 0;
   const actD = path(st, n - 1);
-  const lineAttrs = c => ({ fill: "none", stroke: c, "stroke-width": 1.05, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
+  const lineAttrs = c => ({ fill: "none", stroke: c, "stroke-width": 0.9, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
 
   // 앞쪽 회색 구간 + 구간 경계 세로 점선
   let s = 0;
@@ -586,33 +586,39 @@ function sparkSvg(ch, isUsd, refOverride) {
     let e = s;
     while (e + 1 < a0 && sess[e + 1] === sess[s]) e++;
     const end = Math.min(e + 1, n - 1);
-    if (end > s) svg.append(sv("path", { d: path(s, end), fill: "none", stroke: "var(--spark-pre)", "stroke-width": 0.85, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
-    const dx = (x(e) + x(Math.min(e + 1, n - 1))) / 2;
-    svg.append(sv("line", { x1: f(dx), x2: f(dx), y1: 1, y2: H - 1, stroke: "var(--spark-div)", "stroke-width": 0.8, "stroke-dasharray": "1.5 2", "vector-effect": "non-scaling-stroke" }));
+    if (end > s) svg.append(sv("path", { d: path(s, end), fill: "none", stroke: "var(--spark-pre)", "stroke-width": 0.75, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     s = e + 1;
   }
 
-  // v32: 상세 차트(v29)와 같이 기준선(전일 종가) 위는 빨강, 아래는 파랑으로 면적·선을 나눈다
+  // v34: 면적은 선 쪽이 은은하고 기준선(또는 아래) 쪽으로 사라지는 세로 그라데이션, 기준선은 활성 구간 시작부터 오른쪽 끝까지
+  const grad = (id, c, y1, y2, o1, o2) => {
+    const g = sv("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, y1: f(y1), x2: 0, y2: f(y2) });
+    g.append(sv("stop", { offset: "0%", "stop-color": c, "stop-opacity": o1 }), sv("stop", { offset: "100%", "stop-color": c, "stop-opacity": o2 }));
+    defs.append(g);
+  };
   if (split) {
     const cu = sv("clipPath", { id: uid + "_u" }), cd = sv("clipPath", { id: uid + "_d" });
     cu.append(sv("rect", { x: 0, y: 0, width: W, height: Math.max(0, ry) }));
     cd.append(sv("rect", { x: 0, y: f(ry), width: W, height: Math.max(0, H - ry) }));
     defs.append(cu, cd);
+    grad(uid + "_gu", UP, 0, ry, 0.13, 0.01);
+    grad(uid + "_gd", DN, ry, H, 0.01, 0.13);
     const areaD = actD + " L" + f(x(n - 1)) + " " + f(ry) + " L" + f(x(st)) + " " + f(ry) + " Z";
-    svg.append(sv("path", { d: areaD, fill: UP, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_u)" }));
-    svg.append(sv("path", { d: areaD, fill: DN, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_d)" }));
-    svg.append(sv("line", { x1: 0, x2: W, y1: f(ry), y2: f(ry), stroke: "var(--spark-ref)", "stroke-width": 0.8, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("path", { d: areaD, fill: "url(#" + uid + "_gu)", "clip-path": "url(#" + uid + "_u)" }));
+    svg.append(sv("path", { d: areaD, fill: "url(#" + uid + "_gd)", "clip-path": "url(#" + uid + "_d)" }));
+    svg.append(sv("line", { x1: f(x(st)), x2: W, y1: f(ry), y2: f(ry), stroke: "var(--spark-ref)", "stroke-width": 0.75, "stroke-dasharray": "3 2.5", "vector-effect": "non-scaling-stroke" }));
     svg.append(sv("path", { d: actD, ...lineAttrs(UP), "clip-path": "url(#" + uid + "_u)" }));
     svg.append(sv("path", { d: actD, ...lineAttrs(DN), "clip-path": "url(#" + uid + "_d)" }));
   } else {
-    const base = H - PY + 2;
-    svg.append(sv("path", { d: actD + " L" + f(x(n - 1)) + " " + base + " L" + f(x(st)) + " " + base + " Z", fill: col, opacity: "var(--spark-area)" }));
+    const base = H - 1;
+    grad(uid + "_g", col, 0, base, 0.13, 0);
+    svg.append(sv("path", { d: actD + " L" + f(x(n - 1)) + " " + base + " L" + f(x(st)) + " " + base + " Z", fill: "url(#" + uid + "_g)" }));
     svg.append(sv("path", { d: actD, ...lineAttrs(col) }));
   }
   const dot = el("i", { class: "h-spark-dot" });
   dot.style.left = x(n - 1) + "%";
   dot.style.top = (y(vals[n - 1]) / H) * 100 + "%";
-  dot.style.background = col;
+  dot.style.background = col; dot.style.color = col;
   return [svg, dot];
 }
 function sparkPaint(slot, D) {
@@ -1099,7 +1105,7 @@ function openHoldingModal(h0, D, V0, live) {
       g.append(sv("stop", { offset: "0%", "stop-color": col, "stop-opacity": oA }), sv("stop", { offset: "100%", "stop-color": col, "stop-opacity": oB }));
       defs.append(g);
     };
-    const lineAttrs = col => ({ fill: "none", stroke: col, "stroke-width": 1.45, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS });
+    const lineAttrs = col => ({ fill: "none", stroke: col, "stroke-width": 1.15, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS });
 
     if (idxMap.length >= 2) {
       const pathD = idxMap.map((i, k) => (k ? "L" : "M") + x(i).toFixed(1) + " " + y(vals[i]).toFixed(1)).join(" ");
@@ -1122,12 +1128,12 @@ function openHoldingModal(h0, D, V0, live) {
         svg.append(sv("path", { class: "ch-line", d: pathD, ...lineAttrs(strokeCol) }));
       }
     } else if (idxMap.length === 1) {
-      svg.append(sv("line", { class: "ch-line", x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: splitRef ? ry : H - B, stroke: endCol, "stroke-width": 1.45, "vector-effect": NS }));
+      svg.append(sv("line", { class: "ch-line", x1: x(i0), x2: x(i0), y1: y(vals[i0]), y2: splitRef ? ry : H - B, stroke: endCol, "stroke-width": 1.15, "vector-effect": NS }));
     }
 
     // 기준선(전일 종가/기간 시작가): 얇은 점선 + v26 스타일 차트 내부 라벨(배경 배지)
     if (splitRef) {
-      svg.append(sv("line", { class: "ch-base-line", x1: L, x2: PR, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": NS }));
+      svg.append(sv("line", { class: "ch-base-line", x1: L, x2: PR, y1: ry, y2: ry, stroke: "var(--ch-ref)", "stroke-width": 0.9, "stroke-dasharray": "2 3", "vector-effect": NS }));
       const rt = sv("text", { x: PR - 2, y: Math.max(22, ry - 5), "text-anchor": "end", fill: "var(--ch-ref-tx)", "font-size": 9, "data-fpx": 10.5, "letter-spacing": 0.1 });
       rt._ry = ry;
       rt.setAttribute("class", "ch-ref-label");
@@ -1449,8 +1455,8 @@ function summaryMiniTrendEl(D, V) {
     const evD = pts.map((p, i) => (i ? "L" : "M") + f1(x(i)) + " " + f1(y(p.ev))).join(" ");
     if (n > 1) {
       svg.append(sv("path", { d: evD + " L" + f1(x(n - 1)) + " " + (H - B) + " L" + f1(x(0)) + " " + (H - B) + " Z", fill: "url(#scmini_g)" }));
-      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.15, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
-      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 0.95, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     } else {
       svg.append(sv("circle", { cx: x(0), cy: y(first.cost), r: 4, fill: "#8d97ab" }));
     }
@@ -1680,8 +1686,8 @@ function trendTabView(D, V, live) {
     const evD = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.ev).toFixed(1)).join(" ");
     if (n > 1) {
       svg.append(sv("path", { d: evD + " L" + x(n - 1).toFixed(1) + " " + (H - B) + " L" + x(0).toFixed(1) + " " + (H - B) + " Z", fill: "url(#trg)" }));
-      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 1.25, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
-      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
+      svg.append(sv("path", { d: coD, fill: "none", stroke: "#8d97ab", "stroke-width": 0.95, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
+      svg.append(sv("path", { d: evD, fill: "none", stroke: "#ebc258", "stroke-width": 1.2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": NS }));
     }
 
     // Selected vertical dashed line + circles
