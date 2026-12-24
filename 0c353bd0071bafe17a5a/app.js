@@ -567,16 +567,19 @@ function sparkSvg(ch, isUsd, refOverride) {
   let a0 = 0;
   while (a0 < n && sess[a0] !== lastS) a0++;
   const f = v => v.toFixed(1);
+  const UP = "var(--ch-up)", DN = "var(--ch-dn)";
   const up = ref != null ? vals[n - 1] >= ref : !(ch.chg < 0);
-  const col = up ? "var(--ch-up)" : "var(--ch-dn)";
+  const col = up ? UP : DN;
+  const split = ref != null && ref >= lo && ref <= hi;
+  const ry = split ? y(ref) : null;
+  const uid = "spk_" + Math.random().toString(36).slice(2, 9);
   const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", class: "h-spark-svg" });
+  const defs = sv("defs"); svg.append(defs);
   const path = (a, b) => { let d = ""; for (let i = a; i <= b; i++) d += (i === a ? "M" : "L") + f(x(i)) + " " + f(y(vals[i])); return d; };
-  // 활성 구간 뒤 옅은 배경 띠
-  const bx = a0 > 0 ? (x(a0 - 1) + x(a0)) / 2 : 0;
-  svg.append(sv("rect", { x: f(bx), y: 0, width: f(W - bx), height: H, fill: col, opacity: "var(--spark-tint)" }));
-  if (ref != null && a0 === 0 && ref >= lo && ref <= hi) {
-    svg.append(sv("line", { x1: 0, x2: W, y1: f(y(ref)), y2: f(y(ref)), stroke: "var(--spark-ref)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
-  }
+  const st = a0 > 0 ? a0 - 1 : 0;
+  const actD = path(st, n - 1);
+  const lineAttrs = c => ({ fill: "none", stroke: c, "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
+
   // 앞쪽 회색 구간 + 구간 경계 세로 점선
   let s = 0;
   while (s < a0) {
@@ -588,8 +591,24 @@ function sparkSvg(ch, isUsd, refOverride) {
     svg.append(sv("line", { x1: f(dx), x2: f(dx), y1: 1, y2: H - 1, stroke: "var(--spark-div)", "stroke-width": 1, "stroke-dasharray": "1.5 2", "vector-effect": "non-scaling-stroke" }));
     s = e + 1;
   }
-  const st = a0 > 0 ? a0 - 1 : 0;
-  svg.append(sv("path", { d: path(st, n - 1), fill: "none", stroke: col, "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+
+  // v32: 상세 차트(v29)와 같이 기준선(전일 종가) 위는 빨강, 아래는 파랑으로 면적·선을 나눈다
+  if (split) {
+    const cu = sv("clipPath", { id: uid + "_u" }), cd = sv("clipPath", { id: uid + "_d" });
+    cu.append(sv("rect", { x: 0, y: 0, width: W, height: Math.max(0, ry) }));
+    cd.append(sv("rect", { x: 0, y: f(ry), width: W, height: Math.max(0, H - ry) }));
+    defs.append(cu, cd);
+    const areaD = actD + " L" + f(x(n - 1)) + " " + f(ry) + " L" + f(x(st)) + " " + f(ry) + " Z";
+    svg.append(sv("path", { d: areaD, fill: UP, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_u)" }));
+    svg.append(sv("path", { d: areaD, fill: DN, opacity: "var(--spark-area)", "clip-path": "url(#" + uid + "_d)" }));
+    svg.append(sv("line", { x1: 0, x2: W, y1: f(ry), y2: f(ry), stroke: "var(--spark-ref)", "stroke-width": 1, "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("path", { d: actD, ...lineAttrs(UP), "clip-path": "url(#" + uid + "_u)" }));
+    svg.append(sv("path", { d: actD, ...lineAttrs(DN), "clip-path": "url(#" + uid + "_d)" }));
+  } else {
+    const base = H - PY + 2;
+    svg.append(sv("path", { d: actD + " L" + f(x(n - 1)) + " " + base + " L" + f(x(st)) + " " + base + " Z", fill: col, opacity: "var(--spark-area)" }));
+    svg.append(sv("path", { d: actD, ...lineAttrs(col) }));
+  }
   const dot = el("i", { class: "h-spark-dot" });
   dot.style.left = x(n - 1) + "%";
   dot.style.top = (y(vals[n - 1]) / H) * 100 + "%";

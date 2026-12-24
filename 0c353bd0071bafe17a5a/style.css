@@ -1328,3 +1328,8 @@ html:not([data-theme="light"]) .h-spark{--spark-pre:#9ca3af;--spark-div:rgba(190
 @media (max-width: 360px){
   .hold-sec .hgroup:not(.cash-grp) .hrow .h-spark{width:46px;height:20px}
 }
+
+/* v32: 미니 차트 면적 농도 (상세 차트처럼 기준선 위 빨강·아래 파랑) */
+.h-spark{--spark-area:.2}
+html[data-theme="light"] .h-spark{--spark-area:.2}
+html:not([data-theme="light"]) .h-spark{--spark-area:.26}
